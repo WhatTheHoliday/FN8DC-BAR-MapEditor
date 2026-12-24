@@ -1,0 +1,968 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#121715">
+  <title>Kiesbecken · FN8DC BAR Karteneditor</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/editor.css">
+  <script type="importmap">{"imports":{"three":"/vendor/three.module.js"}}</script>
+  <script type="module" src="/editor.js"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="new-card" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="mirror" viewBox="0 0 24 24"><path d="M12 3v18M9 5l-6 7 6 7zm6 0 6 7-6 7z"/></symbol>
+    <symbol id="mountain" viewBox="0 0 24 24"><path d="m2 19 7-13 4 7 3-5 6 11ZM7 10l2 2 2-2m3 2 2 2 2-2"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+    <symbol id="folder" viewBox="0 0 24 24"><path d="M3 19V5h7l3 3h8v11Z"/></symbol>
+    <symbol id="settings" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16M8 3v6m8 0v6m-6 0v6"/></symbol>
+    <symbol id="cursor" viewBox="0 0 24 24"><path d="M5 3l14 10-7 1-3 6Z"/></symbol>
+    <symbol id="spot" viewBox="0 0 24 24"><path d="M12 3 21 8v8l-9 5-9-5V8Z"/><circle cx="12" cy="12" r="2"/></symbol>
+    <symbol id="start" viewBox="0 0 24 24"><path d="m12 2 10 10-10 10L2 12Z"/><circle cx="12" cy="12" r="2"/></symbol>
+    <symbol id="feature" viewBox="0 0 24 24"><path d="m12 3 5 7h-3l5 7H5l5-7H7l5-7Zm0 14v4"/></symbol>
+    <symbol id="view" viewBox="0 0 24 24"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/></symbol>
+    <symbol id="frame" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5m-6-8h6m-3-3v6"/></symbol>
+    <symbol id="raise" viewBox="0 0 24 24"><path d="M12 15V3m-4 4 4-4 4 4M3 20l5-4 4 2 4-2 5 4"/></symbol>
+    <symbol id="lower" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M3 18l5 2h8l5-2"/></symbol>
+    <symbol id="smooth" viewBox="0 0 24 24"><path d="M3 15c4 0 5-6 9-6s5 6 9 6M3 20h18"/></symbol>
+    <symbol id="level" viewBox="0 0 24 24"><path d="M3 12h18M8 3v6m-2-2 2 2 2-2m6 14v-6m-2 2 2-2 2 2"/></symbol>
+    <symbol id="ramp" viewBox="0 0 24 24"><path d="M3 18h4L17 7h4M3 13v5m18-11v5"/><circle cx="7" cy="18" r="1"/><circle cx="17" cy="7" r="1"/></symbol>
+    <symbol id="spline" viewBox="0 0 24 24"><path d="M5 18c7 0 7-12 14-12"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/></symbol>
+    <symbol id="texture" viewBox="0 0 24 24"><path d="m4 8 8-4 8 4-8 4-8-4Zm0 4 8 4 8-4M4 16l8 4 8-4m-12-9 4 2"/></symbol>
+    <symbol id="slope" viewBox="0 0 24 24"><path d="M3 19h18L5 6m5 13a7 7 0 0 0-3.1-5.8"/></symbol>
+    <symbol id="water" viewBox="0 0 24 24"><path d="M3 9c3-4 6 4 9 0s6 4 9 0M3 15c3-4 6 4 9 0s6 4 9 0"/></symbol>
+    <symbol id="model" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3ZM4 7.5l8 4.5 8-4.5M12 12v9"/></symbol>
+    <symbol id="undo" viewBox="0 0 24 24"><path d="M9 5 4 10l5 5m-5-5h10a5 5 0 0 1 0 10h-2"/></symbol>
+    <symbol id="resize" viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4M7 17 17 7m-5 0h5v5"/></symbol>
+    <symbol id="trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  </svg>
+
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark"><svg><use href="#mountain"/></svg></span><span>FN8DC BAR Karteneditor</span></div>
+    <div class="archive-actions">
+      <button class="secondary" type="button" id="new-map" aria-haspopup="dialog" disabled><svg aria-hidden="true"><use href="#new-card"/></svg><span>Neue Karte</span></button>
+      <button class="secondary" type="button" id="import-map"><svg aria-hidden="true"><use href="#folder"/></svg><span>SD7 öffnen</span></button>
+      <input id="import-file" type="file" accept=".sd7" hidden>
+      <button class="export primary" type="button" id="export" disabled><svg><use href="#download"/></svg><span>SD7 exportieren</span></button>
+      <button class="secondary" type="button" id="bar-settings" aria-label="BAR-Einstellungen" aria-haspopup="dialog" title="BAR-Einstellungen"><svg aria-hidden="true"><use href="#settings"/></svg><span>BAR-Pfad</span></button>
+      <select class="secondary" id="editor-language" aria-label="Sprache" title="Sprache">
+        <option value="en" lang="en">English</option>
+        <option value="de" lang="de">Deutsch</option>
+      </select>
+    </div>
+  </header>
+
+  <main>
+    <section class="project-heading" aria-labelledby="map-title">
+      <div>
+        <div class="map-title-row">
+          <h1 id="map-title">Kiesbecken</h1>
+          <button type="button" class="secondary" id="edit-map-info" aria-haspopup="dialog" disabled>Kartenangaben</button>
+        </div>
+        <p><span id="map-origin">1v1-Testkarte</span> <span aria-hidden="true">·</span> <span id="map-size">4 × 4</span>
+          <span id="map-short-label" hidden><span aria-hidden="true">·</span> <span id="map-short-title"></span></span>
+          <a id="open-kiesbecken" href="/" hidden>Kiesbecken öffnen</a></p>
+      </div>
+      <div class="project-actions">
+        <span class="draft" id="draft-status"><i></i><span>Originalkarte</span></span>
+        <div class="map-actions">
+          <button type="button" class="secondary" id="import-map-image" title="Bild mit unverändertem Seitenverhältnis auf der Karte einpassen" disabled><svg aria-hidden="true"><use href="#texture"/></svg>Kartenbild importieren</button>
+          <button type="button" class="secondary" id="map-image-tool" aria-pressed="false" aria-controls="map-image-panel" hidden>Kartenbild ausrichten</button>
+          <input type="file" id="map-image-file" accept=".png,.jpg,.jpeg,.webp" hidden>
+          <button type="button" class="secondary" id="mirror-map" aria-haspopup="dialog" disabled><svg aria-hidden="true"><use href="#mirror"/></svg><span>Spiegeln</span></button>
+          <button type="button" class="secondary" id="resize-map" disabled><svg aria-hidden="true"><use href="#resize"/></svg>Kartengröße</button>
+          <button type="button" class="secondary" id="open-texture-creator-map" data-texture-creator-open aria-haspopup="dialog" aria-controls="texture-creator" disabled><svg aria-hidden="true"><use href="#texture"/></svg>Textur-Creator</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="workspace">
+      <section class="viewport-panel" aria-label="Kartenansicht">
+        <div>
+          <div class="toolbar" role="group" aria-label="Werkzeuge und Ansicht">
+            <div class="tool-group" role="group" aria-labelledby="placement-group-label">
+              <span class="tool-group-label" id="placement-group-label">Platzierung</span>
+              <div class="tool-group-controls">
+                <button type="button" id="select-tool" aria-pressed="true" title="Auswählen (V)"><svg aria-hidden="true"><use href="#cursor"/></svg><span>Auswählen</span><kbd aria-hidden="true">V</kbd></button>
+                <button type="button" id="place-tool" aria-pressed="false" title="Metallspot setzen (M)"><svg aria-hidden="true"><use href="#spot"/></svg><span>Spot setzen</span><kbd aria-hidden="true">M</kbd></button>
+                <button type="button" id="start-tool" aria-pressed="false" title="Startposition setzen (S)"><svg aria-hidden="true"><use href="#start"/></svg><span>Startpunkt</span><kbd aria-hidden="true">S</kbd></button>
+                <button type="button" id="feature-tool" aria-pressed="false" title="Kartenobjekt setzen (F)"><svg aria-hidden="true"><use href="#feature"/></svg><span>Objekte</span><kbd aria-hidden="true">F</kbd></button>
+              </div>
+            </div>
+            <div class="tool-group" role="group" aria-labelledby="terrain-group-label">
+              <span class="tool-group-label" id="terrain-group-label">Gelände</span>
+              <div class="tool-group-controls">
+                <button type="button" id="raise-tool" aria-pressed="false" title="Anheben (1)"><svg aria-hidden="true"><use href="#raise"/></svg><span>Anheben</span><kbd aria-hidden="true">1</kbd></button>
+                <button type="button" id="lower-tool" aria-pressed="false" title="Absenken (2)"><svg aria-hidden="true"><use href="#lower"/></svg><span>Absenken</span><kbd aria-hidden="true">2</kbd></button>
+                <button type="button" id="smooth-tool" aria-pressed="false" title="Glätten (3)"><svg aria-hidden="true"><use href="#smooth"/></svg><span>Glätten</span><kbd aria-hidden="true">3</kbd></button>
+                <button type="button" id="level-tool" aria-pressed="false" title="Auf Zielhöhe nivellieren (4)"><svg aria-hidden="true"><use href="#level"/></svg><span>Nivellieren</span><kbd aria-hidden="true">4</kbd></button>
+                <button type="button" id="ramp-tool" aria-pressed="false" title="Rampe bauen (5)" aria-controls="ramp-settings"><svg aria-hidden="true"><use href="#ramp"/></svg><span>Rampe</span><kbd aria-hidden="true">5</kbd></button>
+                <button type="button" id="spline-tool" aria-pressed="false" title="Spline zeichnen (6)" aria-controls="spline-settings"><svg aria-hidden="true"><use href="#spline"/></svg><span>Spline</span><kbd aria-hidden="true">6</kbd></button>
+                <button type="button" id="texture-tool" aria-pressed="false" title="Textur malen (T)"><svg aria-hidden="true"><use href="#texture"/></svg><span>Textur</span><kbd aria-hidden="true">T</kbd></button>
+                <button type="button" id="model-tool" aria-pressed="false" title="3D-Modell als Höhenvorlage verwenden" aria-controls="model-panel"><svg aria-hidden="true"><use href="#model"/></svg><span>Projizieren</span></button>
+              </div>
+            </div>
+          </div>
+          <div class="brush-settings" id="brush-settings" hidden>
+            <label for="brush-radius">Radius <input type="range" id="brush-radius" min="32" max="320" step="8" value="96"><output id="radius-value" for="brush-radius">96</output></label>
+            <label for="brush-strength">Stärke <input type="range" id="brush-strength" min="1" max="16" value="6"><output id="strength-value" for="brush-strength">6</output></label>
+            <label for="brush-shape">Form <select id="brush-shape">
+              <button type="button"><selectedcontent></selectedcontent></button>
+            </select></label>
+            <label for="brush-contrast" title="Unter 100 % weichere Übergänge, über 100 % härtere Übergänge">Kontrast <input type="range" id="brush-contrast" min="25" max="300" step="5" value="100"><output id="brush-contrast-value" for="brush-contrast">100 %</output></label>
+            <label id="terrain-brush-material-control" for="terrain-brush-material" title="Trägt beim selben Pinselstrich Textur auf Stellen mit veränderter Höhe auf" hidden>Textur mitmalen
+              <select id="terrain-brush-material"><option value="">Keine</option></select>
+            </label>
+            <button type="button" class="secondary" id="import-brush-shape" title="PNG als Pinselform laden. Helle Bildpunkte wirken stärker.">Pinsel-PNG importieren</button>
+            <input id="brush-shape-file" type="file" accept=".png,image/png" hidden>
+            <label id="brush-rotation-control" for="brush-rotation" hidden>Pinseldrehung <input type="range" id="brush-rotation" min="0" max="359" value="0"><output id="brush-rotation-value" for="brush-rotation">0°</output></label>
+            <label id="brush-random-rotation-control" hidden title="Beim Ziehen erhält jeder neue Pinselabdruck eine zufällige Drehung."><input type="checkbox" id="brush-random-rotation"> Zufällige Pinseldrehung</label>
+            <label id="brush-follow-direction-control" hidden title="Richtet die Form entlang der Mausbewegung auf dem Gelände aus."><input type="checkbox" id="brush-follow-direction"> Der Maus folgen</label>
+            <label id="brush-follow-offset-control" for="brush-follow-offset" hidden title="Dieser Winkel wird zur Bewegungsrichtung addiert">Winkelversatz <input type="range" id="brush-follow-offset" min="-180" max="180" value="0"><output id="brush-follow-offset-value" for="brush-follow-offset">0°</output></label>
+            <label id="brush-follow-distance-control" for="brush-follow-distance" hidden title="Mindeststrecke zum Starten des Strichs und Länge der Mausspur für die laufende Ausrichtung">Richtungsabstand <input type="range" id="brush-follow-distance" min="8" max="320" step="8" value="64"><output id="brush-follow-distance-value" for="brush-follow-distance">64</output></label>
+            <div class="level-settings" id="level-settings" hidden>
+              <button type="button" class="secondary" id="pick-level-height" aria-pressed="false" title="Geländehöhe aufnehmen (Umschalt+Klick)">Höhe aufnehmen</button>
+              <label for="level-target-height">Zielhöhe <input type="number" id="level-target-height" step="any" placeholder="—"></label>
+            </div>
+            <button type="button" class="secondary" id="undo-terrain" aria-label="Letzten Pinselstrich rückgängig machen" title="Letzten Pinselstrich rückgängig machen (Strg+Z)" disabled><svg><use href="#undo"/></svg><span>Rückgängig</span></button>
+          </div>
+          <div class="brush-settings" id="feature-brush-settings" aria-label="Objektpinsel" hidden>
+            <label for="feature-brush-radius">Radius <input type="range" id="feature-brush-radius" min="32" max="400" step="8" value="120"><output id="feature-brush-radius-value" for="feature-brush-radius">120</output></label>
+            <label for="feature-brush-density" title="Ungefähre Anzahl Objekte pro 100 × 100 Karteneinheiten">Dichte <input type="range" id="feature-brush-density" data-number-max="1024" min="1" max="16" step="1" value="4"><output id="feature-brush-density-value" for="feature-brush-density">4</output></label>
+            <label for="feature-brush-random"><input type="checkbox" id="feature-brush-random" checked> Zufällige Drehung</label>
+            <button type="button" class="secondary" id="undo-feature-brush" aria-label="Letzten Objektpinselstrich rückgängig machen" title="Letzten Objektpinselstrich rückgängig machen (Strg+Z)" disabled><svg aria-hidden="true"><use href="#undo"/></svg><span>Rückgängig</span></button>
+          </div>
+          <div class="brush-settings" id="feature-eraser-settings" aria-label="Objekt-Radierpinsel" hidden>
+            <label for="feature-eraser-radius">Radius <input type="range" id="feature-eraser-radius" min="16" max="400" step="8" value="120"><output id="feature-eraser-radius-value" for="feature-eraser-radius">120</output></label>
+            <label for="feature-eraser-scope">Entfernen
+              <select id="feature-eraser-scope">
+                <option value="all">Alle Objekte</option>
+                <option value="type">Gewählter Objekttyp</option>
+              </select>
+            </label>
+            <button type="button" class="secondary" id="undo-feature-eraser" aria-label="Letzten Radierstrich rückgängig machen" title="Letzten Radierstrich rückgängig machen (Strg+Z)" disabled><svg aria-hidden="true"><use href="#undo"/></svg><span>Rückgängig</span></button>
+          </div>
+          <input type="file" id="terrain-texture-file" accept=".png,.jpg,.jpeg,.webp" hidden>
+        </div>
+        <div id="viewport" class="viewport">
+          <div class="canvas-message" id="canvas-message" role="status">Karte wird geladen …</div>
+          <div class="spline-elevation" id="spline-elevation" aria-hidden="true" hidden>
+            <span class="spline-elevation-grip" id="spline-elevation-grip">↕</span>
+            <span class="spline-elevation-value" id="spline-elevation-value"></span>
+          </div>
+          <div class="view-controls" role="group" aria-label="Ansicht">
+            <button type="button" id="view-mode" aria-label="Draufsicht" aria-pressed="false" title="Zwischen Perspektive und Draufsicht wechseln"><svg aria-hidden="true"><use href="#view"/></svg><span>Perspektive</span></button>
+            <select id="feature-display" aria-label="Objektansicht" title="Kartenobjekte als Modelle oder Symbole anzeigen">
+              <option value="models">Modelle</option>
+              <option value="symbols">Symbole</option>
+            </select>
+            <button type="button" id="reset-view" aria-label="Ansicht zurücksetzen" title="Ansicht zurücksetzen"><svg aria-hidden="true"><use href="#frame"/></svg></button>
+            <button type="button" id="movement-overlay-toggle" aria-pressed="false" aria-expanded="false" aria-controls="movement-panel" title="Befahrbarkeit für BAR-Einheiten anzeigen">Befahrbarkeit</button>
+            <button type="button" id="movement-depth-toggle" aria-pressed="false" aria-label="Wassertiefe vergleichen" title="Wassertiefe vergleichen"><svg aria-hidden="true"><use href="#water"/></svg><span>Wassertiefe</span></button>
+            <details id="view-overlays" class="view-overlays">
+              <summary aria-label="Overlays" title="Overlays ein- und ausblenden">
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 8 10-5 10 5-10 5-10-5Zm0 4 10 5 10-5M2 16l10 5 10-5"/></svg><span>Overlays</span>
+              </summary>
+              <div class="view-overlay-options" role="group" aria-label="Sichtbare Overlays">
+                <label class="view-overlay-master"><input id="overlay-all" type="checkbox" checked> Overlays anzeigen</label>
+                <fieldset id="overlay-items" aria-label="Einzelne Overlays">
+                  <label><input id="overlay-shapes" type="checkbox" checked> Rampen, Splines und Projektionen</label>
+                  <label><input id="overlay-mex" type="checkbox" checked> Mex-Symbole</label>
+                  <label><input id="overlay-mex-labels" type="checkbox" checked> Mex-Infotext</label>
+                  <label><input id="overlay-starts" type="checkbox" checked> Startpositionen</label>
+                </fieldset>
+              </div>
+            </details>
+          </div>
+          <section class="movement-panel" id="movement-panel" aria-label="Befahrbarkeit" hidden>
+            <p id="movement-loading" role="status"></p>
+            <div class="movement-fields" id="movement-fields" hidden>
+              <div class="movement-filters">
+                <label for="movement-faction">Fraktion<select id="movement-faction"></select></label>
+                <label for="movement-category">Typ<select id="movement-category"></select></label>
+              </div>
+              <label for="movement-filter">Einheit oder Profil suchen</label>
+              <input id="movement-filter" type="search" autocomplete="off">
+              <label for="movement-profile">Einheit oder Bewegungsprofil</label>
+              <select id="movement-profile"></select>
+              <output id="movement-limits" for="movement-profile"></output>
+              <p>Geländeprüfung mit Stellfläche. Hindernisse und Routenwahl prüft das Spiel.</p>
+            </div>
+          </section>
+          <div class="compass" id="compass" hidden aria-hidden="true"><span>N</span><i></i></div>
+          <output id="ramp-grade" aria-label="Rampensteigung" hidden></output>
+          <div class="legend" aria-label="Kartenlegende"><span id="metal-legend"><i class="metal-dot"></i><span id="metal-legend-text">Metallstärke · T1-Ertrag · Mex-Check</span></span><span id="start-legend"><i class="start-dot"></i>Startposition</span><span id="water-legend" hidden><i class="water-dot"></i>Unter Wasser</span></div>
+          <ul class="legend movement-legend" id="movement-legend" aria-label="Legende zur Befahrbarkeit" hidden></ul>
+        </div>
+        <div class="viewport-footer">
+          <span id="pointer-hint">Ziehen: drehen <span class="divider-dot">·</span> Rechts ziehen: schwenken <span class="divider-dot">·</span> Mausrad: zoomen</span>
+          <span id="coordinates" class="mono" aria-hidden="true">X — &nbsp; Z —</span>
+        </div>
+      </section>
+
+      <div class="workspace-sidebar">
+        <div class="sidebar-settings-nav" role="group" aria-label="Karteneinstellungen">
+          <button type="button" class="secondary" id="slope-rock" aria-expanded="false" aria-controls="automatic-textures-settings" title="Hangfels und Strand einstellen"><svg aria-hidden="true"><use href="#slope"/></svg>Automatische Texturen</button>
+          <button type="button" class="secondary" id="water-settings-toggle" aria-expanded="false" aria-controls="water-settings"><svg aria-hidden="true"><use href="#water"/></svg>Wasser</button>
+          <button type="button" class="secondary" id="height-range-toggle" aria-expanded="false" aria-controls="height-range-settings" disabled><svg aria-hidden="true"><use href="#mountain"/></svg>Höhenbereich</button>
+        </div>
+        <div class="sidebar-content">
+          <aside class="inspector settings-inspector" id="map-settings-panel" aria-label="Karteneinstellungen" hidden>
+            <div id="automatic-textures-settings" aria-label="Automatische Texturen" hidden>
+              <div class="automatic-texture-modes" role="group" aria-label="Automatische Textur wählen">
+                <button type="button" class="secondary" id="show-slope-settings" aria-pressed="true" aria-controls="slope-settings">Fels am Hang</button>
+                <button type="button" class="secondary" id="show-beach-settings" aria-pressed="false" aria-controls="beach-settings">Strand am Meer</button>
+              </div>
+              <div class="slope-settings" id="slope-settings" aria-label="Automatischer Fels nach Neigung">
+                <label class="slope-toggle"><input type="checkbox" id="slope-enabled"> Automatischer Fels</label>
+                <div class="slope-angles">
+                  <label for="slope-min">Von <input type="number" id="slope-min" min="0" max="90" step="1" required> °</label>
+                  <label for="slope-max">Bis <input type="number" id="slope-max" min="0" max="90" step="1" required> °</label>
+                </div>
+                <label class="slope-transition" for="slope-transition">Übergang <input type="range" id="slope-transition" data-number-max="90" data-number-unit="°" min="0" max="20" step="1"><output for="slope-transition" id="transition-value"></output></label>
+                <span class="slope-hint">0° = harte Kante</span>
+                <button type="button" class="secondary settings-reset" id="reset-slope">Standardwerte</button>
+                <div class="slope-material-controls">
+                  <label for="slope-material">Hangtextur <select id="slope-material"></select></label>
+                  <label class="texture-tile-size" for="slope-tile-size" title="Tiling 1 entspricht einer Kachel über 512 Karteneinheiten">Tiling
+                    <input id="slope-tile-size" type="number" required>
+                  </label>
+                  <label class="texture-tile-size" for="slope-texture-angle" title="Drehung im Uhrzeigersinn in der Draufsicht">Drehung
+                    <input id="slope-texture-angle" type="number" min="0" max="360" step="1" required> °
+                  </label>
+                  <button type="button" class="secondary texture-import" id="import-slope-texture">Textur importieren</button>
+                </div>
+                <div class="slope-mask-controls" role="group" aria-label="Felsmaske">
+                  <span>Felsmaske</span>
+                  <button type="button" class="secondary" id="slope-mask-tool" aria-pressed="false">Malen</button>
+                  <button type="button" class="secondary" id="slope-erase-tool" aria-pressed="false">Radieren</button>
+                  <button type="button" class="secondary" id="clear-slope-mask">Maske leeren</button>
+                  <button type="button" class="secondary" id="fill-slope-mask">Ganze Karte</button>
+                  <span class="slope-hint" id="slope-mask-hint"></span>
+                </div>
+              </div>
+              <div class="slope-settings" id="beach-settings" aria-label="Automatische Strandtextur" hidden>
+                <label class="slope-toggle"><input type="checkbox" id="beach-enabled" checked> Strand und Meeresgrund</label>
+                <label><input type="checkbox" id="seabed-enabled" checked> Meeresgrund texturieren</label>
+                <label title="Breite des Strands auf der Landseite in Karteneinheiten">Breite an Land <input type="range" id="beach-land" min="0" max="1024" step="8" value="120"><output id="beach-land-value" for="beach-land">120</output></label>
+                <label title="Breite des Strands auf der Wasserseite in Karteneinheiten">Breite im Wasser <input type="range" id="beach-water" min="0" max="1024" step="8" value="112"><output id="beach-water-value" for="beach-water">112</output></label>
+                <label title="Höhenlimit ab Wasserlinie in Karteneinheiten. Leer lässt den Strand unbegrenzt hoch auslaufen.">Maximalhöhe über Wasser <input id="beach-max-height" type="number" min="0" step="any" value="45" placeholder="Offen"></label>
+                <label title="Seitlicher Auslauf innerhalb der eingestellten Strandbreite in Karteneinheiten">Übergang <input type="range" id="beach-transition" min="0" max="256" step="4" value="100"><output id="beach-transition-value" for="beach-transition">100</output></label>
+                <label title="Ab dieser Geländeneigung ist der Strand ausgeblendet">Max. Hangneigung <input type="range" id="beach-max-slope" data-number-max="90" min="0" max="90" step="1" value="35"><output id="beach-max-slope-value" for="beach-max-slope">35°</output></label>
+                <label title="Winkelbereich unterhalb der maximalen Hangneigung, in dem der Sand weich ausblendet">Winkelübergang <input type="range" id="beach-slope-transition" data-number-max="90" min="0" max="45" step="1" value="10"><output id="beach-slope-transition-value" for="beach-slope-transition">10°</output></label>
+                <label>Stärke <input type="range" id="beach-strength" min="0" max="100" step="1" value="100"><output id="beach-strength-value" for="beach-strength">100 %</output></label>
+                <button type="button" class="secondary settings-reset" id="reset-beach">Standardwerte</button>
+                <div class="slope-material-controls">
+                  <label for="beach-material">Strandtextur <select id="beach-material"></select></label>
+                  <label for="seabed-material">Meeresgrundtextur <select id="seabed-material"></select></label>
+                  <label class="texture-tile-size" for="beach-tile-size" title="Tiling 1 entspricht einer Kachel über 512 Karteneinheiten">Tiling <input id="beach-tile-size" type="number" required></label>
+                  <label class="texture-tile-size" for="beach-texture-angle" title="Drehung im Uhrzeigersinn in der Draufsicht">Drehung <input id="beach-texture-angle" type="number" min="0" max="360" step="1" required> °</label>
+                  <button type="button" class="secondary texture-import" id="import-beach-texture">Textur importieren</button>
+                </div>
+                <div class="slope-mask-controls" role="group" aria-label="Maske für Strand und Meeresgrund">
+                  <span>Strandmaske</span>
+                  <button type="button" class="secondary" id="beach-mask-tool" aria-pressed="false">Zulassen</button>
+                  <button type="button" class="secondary" id="beach-erase-tool" aria-pressed="false">Aussparen</button>
+                  <button type="button" class="secondary" id="clear-beach-mask">Maske leeren</button>
+                  <button type="button" class="secondary" id="fill-beach-mask">Ganze Karte</button>
+                  <span class="slope-hint" id="beach-mask-hint"></span>
+                </div>
+              </div>
+            </div>
+            <div class="slope-settings water-settings" id="water-settings" aria-label="Wassereinstellungen" hidden>
+              <label for="water-slider">Wasserstand <input type="range" id="water-slider" step="any" value="0"></label>
+              <input type="number" id="water-level" step="any" value="0" aria-label="Wasserstand in Karteneinheiten" required>
+              <span class="slope-hint">Karteneinheiten</span>
+            </div>
+            <form class="slope-settings" id="height-range-settings" aria-label="Höhenbereich" hidden>
+              <label>Minimum <input type="number" id="height-min" step="any" required></label>
+              <label>Maximum <input type="number" id="height-max" step="any" required></label>
+              <button type="submit" class="secondary settings-reset">Übernehmen</button>
+              <output id="height-range-status" aria-live="polite"></output>
+            </form>
+          </aside>
+          <aside class="inspector" id="spot-panel" aria-labelledby="spots-title">
+            <div class="inspector-heading">
+              <div class="inspector-mark"><svg><use id="marker-icon" href="#spot"/></svg></div>
+              <h2 id="spots-title">Metallspots</h2>
+              <span class="count mono" id="spot-count">–</span>
+            </div>
+            <details class="mex-texture-settings" id="mex-texture-settings" hidden>
+              <summary>Mex-Textur</summary>
+              <form id="mex-texture-form">
+                <label class="mex-texture-toggle"><input id="mex-texture-enabled" name="enabled" type="checkbox"> Automatisch unter Mex anzeigen</label>
+                <label for="mex-texture-material">Material<select id="mex-texture-material" name="material" required></select></label>
+                <div class="mex-texture-values">
+                  <label for="mex-texture-radius">Radius<input id="mex-texture-radius" name="radius" type="number" min="16" max="320" step="8" required></label>
+                  <label for="mex-texture-strength">Stärke<input id="mex-texture-strength" name="strength" type="number" min="1" max="16" step="1" required></label>
+                </div>
+                <label class="mex-texture-slider" for="mex-texture-hardness">
+                  <span>Kantenhärte <output id="mex-texture-hardness-value" for="mex-texture-hardness"></output></span>
+                  <input id="mex-texture-hardness" data-number-max="100" data-number-unit="%" name="hardness" type="range" min="0" max="100" step="1" value="80">
+                </label>
+                <label class="mex-texture-slider" for="mex-texture-shape" title="0 % rund, 100 % stark unregelmäßig">
+                  <span>Form <output id="mex-texture-shape-value" for="mex-texture-shape"></output></span>
+                  <input id="mex-texture-shape" data-number-max="100" data-number-unit="%" name="shape" type="range" min="0" max="100" step="1" value="65">
+                </label>
+                <button type="submit" class="secondary" id="paint-mex-textures" disabled>Unter alle Mex malen</button>
+                <button type="button" class="secondary" id="undo-mex-textures" disabled><svg aria-hidden="true"><use href="#undo"/></svg>Rückgängig</button>
+              </form>
+            </details>
+            <div class="feature-picker" id="feature-picker" hidden>
+              <div class="model-modes feature-modes" role="group" aria-label="Objektwerkzeuge">
+                <button type="button" class="secondary" id="feature-single-mode" aria-pressed="true">Einzeln</button>
+                <button type="button" class="secondary" id="feature-brush-mode" aria-pressed="false">Objektpinsel</button>
+                <button type="button" class="secondary" id="feature-erase-mode" aria-pressed="false">Radierpinsel</button>
+              </div>
+              <label for="feature-category">Kategorie</label>
+              <select id="feature-category"></select>
+              <label for="feature-type">Objekt zum Platzieren</label>
+              <select id="feature-type"></select>
+              <div class="feature-brush-mix" id="feature-brush-mix" hidden>
+                <button type="button" class="secondary" id="add-feature-brush-type">
+                  <svg aria-hidden="true"><use href="#new-card"/></svg>Zur Pinselmischung hinzufügen
+                </button>
+                <ul id="feature-brush-types" aria-label="Objekttypen in der Pinselmischung" hidden></ul>
+              </div>
+              <label class="feature-rotation" for="feature-placement-rotation">
+                Drehung beim Setzen (°)<input id="feature-placement-rotation" type="number" min="0" max="359" step="1" value="0">
+              </label>
+              <output id="feature-extent" role="status" hidden></output>
+            </div>
+            <div class="list-heading"><span id="marker-heading">Spot</span><span>Position X / Z</span></div>
+            <ul class="spot-list" id="spot-list" aria-label="Metallspots auf der Karte"></ul>
+            <p class="empty-list" id="empty-list" hidden>Setze einen Metallspot auf der Karte.</p>
+            <section class="spot-inspector" aria-labelledby="selection-title">
+              <h3 id="selection-title">Position bearbeiten</h3>
+              <p id="selection-hint">Wähle eine Position aus und ziehe sie auf der Karte oder ändere ihre Koordinaten hier.</p>
+              <p id="delete-hint" hidden>Kiesbecken braucht mindestens zwei Startpositionen.</p>
+              <form id="position-form" hidden>
+                <div class="position-fields">
+                  <label for="spot-x">X<input id="spot-x" type="number" min="0" step="1" required></label>
+                  <label for="spot-z">Z<input id="spot-z" type="number" min="0" step="1" required></label>
+                </div>
+                <div id="spot-strength-field" hidden>
+                  <label for="spot-strength">Metallstärke</label>
+                  <input id="spot-strength" type="number" min="0" max="255" step="1" required disabled>
+                  <label for="spot-target">T1-Ziel (Metall/s)</label>
+                  <input id="spot-target" type="text" inputmode="decimal" aria-describedby="spot-yield spot-factor-warning" disabled>
+                  <output id="spot-yield" for="spot-strength spot-target"></output>
+                  <p id="spot-factor-warning" role="status" hidden></p>
+                  <button type="button" class="secondary" id="adjust-metal-factor" hidden>Metallfaktor anpassen</button>
+                  <output id="spot-mex-check"></output>
+                </div>
+                <label id="feature-rotation-field" class="feature-rotation" for="feature-rotation" hidden>
+                  Drehung (°)<input id="feature-rotation" type="number" min="0" max="359" step="1" required disabled>
+                </label>
+                <div class="selection-actions">
+                  <button type="submit" class="secondary">Übernehmen</button>
+                  <button type="button" id="remove-spot" class="secondary danger" aria-label="Metallspot entfernen" title="Metallspot entfernen (Entf)"><svg><use href="#trash"/></svg></button>
+                </div>
+              </form>
+            </section>
+          </aside>
+          <aside class="inspector" id="texture-palette" aria-labelledby="texture-title" hidden>
+            <div class="inspector-heading">
+              <div class="inspector-mark texture-mark"><svg aria-hidden="true"><use href="#texture"/></svg></div>
+              <h2 id="texture-title">Texturen</h2>
+            </div>
+            <div class="texture-materials" id="texture-materials" role="radiogroup" aria-label="Material des Texturpinsels"></div>
+            <div class="texture-inspector">
+              <label class="texture-tile-size" for="brush-tile-size" title="Tiling 1 entspricht einer Kachel über 512 Karteneinheiten">Tiling
+                <input id="brush-tile-size" type="number" required>
+              </label>
+              <label class="texture-tile-size" for="brush-texture-angle" title="Drehung im Uhrzeigersinn in der Draufsicht">Drehung
+                <input id="brush-texture-angle" type="number" min="0" max="360" step="1" required> °
+              </label>
+              <label class="texture-tile-size" title="Pixel pro Karteneinheit und Achse">Malraster
+                <select id="ground-paint-resolution">
+                  <option value="1">64 px · Standard</option>
+                  <option value="2">128 px · Fein</option>
+                  <option value="4">256 px · Sehr fein</option>
+                  <option value="8">512 px · Volle BAR-Auflösung</option>
+                </select>
+              </label>
+              <div class="texture-library-actions">
+                <button type="button" class="secondary texture-import" id="open-texture-creator" data-texture-creator-open aria-haspopup="dialog" aria-controls="texture-creator">Textur-Creator</button>
+                <button type="button" class="secondary texture-import" id="import-brush-texture">Textur importieren</button>
+              </div>
+              <div id="custom-detail-settings" hidden>
+                <button type="button" class="secondary" id="import-detail-texture">Detailtextur importieren</button>
+                <button type="button" class="secondary" id="remove-detail-texture" hidden>Entfernen</button>
+                <span id="detail-texture-name"></span>
+                <div id="custom-detail-adjustments" hidden>
+                  <label class="texture-tile-size">Detailkachelgröße
+                    <input id="detail-tile-period" type="number" min="1" max="16384" step="1" value="128" required> Einheiten
+                  </label>
+                  <label class="texture-tile-size">Detailstärke
+                    <input id="detail-tile-strength" type="number" min="0" max="300" step="1" value="100" required> %
+                  </label>
+                  <label class="texture-tile-size" title="Drehung der Detailtextur im Uhrzeigersinn in der Draufsicht">Detaildrehung
+                    <input id="detail-tile-rotation" type="number" min="0" max="360" step="1" value="0" required> °
+                  </label>
+                </div>
+                <input type="file" id="detail-texture-file" accept="image/png,image/jpeg,image/webp" hidden>
+              </div>
+              <label class="texture-detail-export">
+                <input id="detail-preview" type="checkbox"> Detailtexturen im 3D-View anzeigen
+              </label>
+              <label class="texture-detail-export" hidden>
+                <input id="native-texture-preview" type="checkbox" aria-describedby="native-texture-preview-status"> Importtextur in Originalauflösung
+              </label>
+              <span id="native-texture-preview-status" role="status" hidden></span>
+              <label class="texture-detail-export" title="Verteilt die Detailstruktur aus Texturpinsel und Felswänden">
+                <input id="detail-texture-export" type="checkbox"> Editor-Detailtexturen exportieren
+              </label>
+            </div>
+          </aside>
+          <aside class="inspector" id="map-image-panel" aria-labelledby="map-image-title" hidden>
+            <div class="inspector-heading">
+              <div class="inspector-mark texture-mark"><svg aria-hidden="true"><use href="#texture"/></svg></div>
+              <h2 id="map-image-title">Kartenbild ausrichten</h2>
+            </div>
+            <form class="model-body" id="map-image-form">
+              <div class="model-modes" id="map-image-modes" role="group" aria-label="Kartenbild bearbeiten">
+                <button type="button" class="secondary" data-mode="translate" aria-pressed="true">Verschieben</button>
+                <button type="button" class="secondary" data-mode="rotate" aria-pressed="false">Drehen</button>
+                <button type="button" class="secondary" data-mode="scale" aria-pressed="false">Skalieren</button>
+              </div>
+              <fieldset>
+                <legend>Versatz in Karteneinheiten</legend>
+                <div class="model-fields">
+                  <label for="map-image-x">X<input id="map-image-x" type="number" step="any" required></label>
+                  <label for="map-image-z">Z<input id="map-image-z" type="number" step="any" required></label>
+                </div>
+              </fieldset>
+              <fieldset>
+                <legend>Ausrichtung</legend>
+                <div class="model-fields map-image-fields">
+                  <label for="map-image-rotation">Drehung (°)<input id="map-image-rotation" type="number" min="0" max="360" step="any" required></label>
+                  <label for="map-image-scale">Faktor<input id="map-image-scale" type="number" min=".01" max="32" step="any" required></label>
+                </div>
+              </fieldset>
+              <button type="button" class="secondary" id="reset-map-image-pose">Ausrichtung zurücksetzen</button>
+              <label class="texture-detail-export" title="Lädt das Originalbild für die 3D-Ansicht">
+                <input id="map-image-full-preview" type="checkbox"> Originalauflösung in 3D anzeigen
+              </label>
+              <p class="model-help" id="map-image-preview-status" aria-live="polite" hidden></p>
+            </form>
+          </aside>
+          <aside class="inspector" id="ramp-settings" aria-labelledby="ramp-title" hidden>
+            <div class="inspector-heading">
+              <div class="inspector-mark"><svg aria-hidden="true"><use href="#ramp"/></svg></div>
+              <h2 id="ramp-title">Rampe</h2>
+            </div>
+            <div class="shape-settings-body">
+              <label for="edit-ramp">Rampe auswählen <select id="edit-ramp"><option value="">Neue Rampe</option></select></label>
+              <label for="ramp-width" title="Breite der ebenen Rampenfläche in Karteneinheiten">Breite <input type="range" id="ramp-width" min="16" max="1024" step="8" value="192"><output id="ramp-width-value" for="ramp-width">192</output></label>
+              <label for="ramp-start-width" title="Breite am Startpunkt relativ zur Grundbreite">Startbreite <input type="range" id="ramp-start-width" min="25" max="1000" step="1" value="100"><output id="ramp-start-width-value" for="ramp-start-width">100 %</output></label>
+              <label for="ramp-end-width" title="Breite am Endpunkt relativ zur Grundbreite">Endbreite <input type="range" id="ramp-end-width" min="25" max="1000" step="1" value="100"><output id="ramp-end-width-value" for="ramp-end-width">100 %</output></label>
+              <label for="ramp-hardness" title="Bei 100 % endet die Rampenfläche direkt an ihrer Seitenkante">Seitenhärte <input type="range" id="ramp-hardness" data-number-max="100" min="0" max="100" step="1" value="60"><output id="ramp-hardness-value" for="ramp-hardness">60 %</output></label>
+              <label for="ramp-start-blend" title="Länge des Übergangs vor dem Startpunkt in Karteneinheiten">Übergang Start <input type="range" id="ramp-start-blend" min="0" max="512" step="8" value="96"><output id="ramp-start-blend-value" for="ramp-start-blend">96</output></label>
+              <label for="ramp-end-blend" title="Länge des Übergangs hinter dem Endpunkt in Karteneinheiten">Übergang Ende <input type="range" id="ramp-end-blend" min="0" max="512" step="8" value="96"><output id="ramp-end-blend-value" for="ramp-end-blend">96</output></label>
+              <label><input id="ramp-noise-enabled" type="checkbox"> Noise am Rand</label>
+              <div id="ramp-noise-settings" class="shape-noise-settings" role="group" aria-label="Noise am Rampenrand" hidden>
+                <label for="ramp-noise-strength" title="Maximaler Versatz der Kontur in Karteneinheiten">Noise-Stärke <input id="ramp-noise-strength" type="range" min="0" max="256" step="1" value="32"><output id="ramp-noise-strength-value" for="ramp-noise-strength">32</output></label>
+                <label for="ramp-noise-scale" title="Kleinere Werte erzeugen feinere Unebenheiten">Noise-Maßstab <input id="ramp-noise-scale" type="range" min="32" max="1024" step="8" value="128"><output id="ramp-noise-scale-value" for="ramp-noise-scale">128</output></label>
+                <label for="ramp-noise-contrast" title="Verstärkt Unterschiede zwischen Einbuchtungen und Vorsprüngen">Noise-Kontrast <input id="ramp-noise-contrast" type="range" min="0" max="300" step="1" value="100"><output id="ramp-noise-contrast-value" for="ramp-noise-contrast">100 %</output></label>
+              </div>
+              <label for="ramp-material">Rampentextur <select id="ramp-material"><option value="">Keine</option></select></label>
+              <label><input id="ramp-transition-enabled" type="checkbox"> Übergang texturieren</label>
+              <label for="ramp-transition-material">Übergangstextur <select id="ramp-transition-material" disabled></select></label>
+            </div>
+            <div class="shape-settings-actions">
+              <button type="button" class="secondary" id="delete-ramp" hidden disabled>Rampe löschen</button>
+              <button type="button" class="secondary" id="undo-ramp" aria-label="Letzte Geländeänderung rückgängig machen" title="Rückgängig (Strg+Z)" disabled><svg aria-hidden="true"><use href="#undo"/></svg><span>Rückgängig</span></button>
+            </div>
+          </aside>
+          <aside class="inspector" id="spline-settings" aria-labelledby="spline-title" hidden>
+            <div class="inspector-heading">
+              <div class="inspector-mark"><svg aria-hidden="true"><use href="#spline"/></svg></div>
+              <h2 id="spline-title">Spline</h2>
+            </div>
+            <div class="shape-settings-body">
+              <label for="edit-spline">Spline auswählen <select id="edit-spline"><option value="">Neuer Spline</option></select></label>
+              <label for="spline-interpolation">Interpolation <select id="spline-interpolation">
+                <option value="linear">Harte Ecken</option><option value="smooth" selected>Glatt</option><option value="bezier">Bézier</option>
+              </select></label>
+              <label for="spline-height-mode">Höhenmodus <select id="spline-height-mode">
+                <option value="offset">Relativ</option><option value="target">Feste Höhe</option>
+                <option value="knots">Höhe pro Knoten</option>
+              </select></label>
+              <label id="spline-height-control" for="spline-height" title="Höhenänderung gegenüber dem ursprünglichen Gelände">Höhe <input type="range" id="spline-height" min="-320" max="320" step="1" value="32"><output id="spline-height-value" for="spline-height">+32</output></label>
+              <label id="spline-target-height-control" for="spline-target-height" hidden>Zielhöhe <input type="number" id="spline-target-height" step="any" value="0" required></label>
+              <label id="spline-knot-height-control" for="spline-knot-height" title="Absolute Höhe des ausgewählten Knotens in Karteneinheiten" hidden>Knotenhöhe <input type="number" id="spline-knot-height" step="any" required disabled></label>
+              <label for="spline-width" title="Breite des Mittelteils in Karteneinheiten">Breite <input type="range" id="spline-width" min="16" max="1024" step="8" value="128"><output id="spline-width-value" for="spline-width">128</output></label>
+              <label for="spline-knot-width" title="Breite des ausgewählten Knotens relativ zur Grundbreite">Knotenbreite <input type="range" id="spline-knot-width" min="25" max="1000" step="1" value="100" disabled><output id="spline-knot-width-value" for="spline-knot-width">100 %</output></label>
+              <label for="spline-edge-width" title="Breite pro Seite. 0 ergibt eine harte Kante.">Weiche Kante <input type="number" id="spline-edge-width" min="0" max="4096" step="1" value="26" required> Einheiten</label>
+              <label title="Multipliziert die Übergangsbreite mit dem Skalierungsfaktor des jeweiligen Knotens"><input id="spline-scale-edge" type="checkbox" checked> Kante mit Knoten skalieren</label>
+              <label><input id="spline-noise-enabled" type="checkbox"> Noise am Rand</label>
+              <div id="spline-noise-settings" class="shape-noise-settings" role="group" aria-label="Noise am Spline-Rand" hidden>
+                <label for="spline-noise-strength" title="Maximaler Versatz der Kontur in Karteneinheiten">Noise-Stärke <input id="spline-noise-strength" type="range" min="0" max="256" step="1" value="32"><output id="spline-noise-strength-value" for="spline-noise-strength">32</output></label>
+                <label for="spline-noise-scale" title="Kleinere Werte erzeugen feinere Unebenheiten">Noise-Maßstab <input id="spline-noise-scale" type="range" min="32" max="1024" step="8" value="128"><output id="spline-noise-scale-value" for="spline-noise-scale">128</output></label>
+                <label for="spline-noise-contrast" title="Verstärkt Unterschiede zwischen Einbuchtungen und Vorsprüngen">Noise-Kontrast <input id="spline-noise-contrast" type="range" min="0" max="300" step="1" value="100"><output id="spline-noise-contrast-value" for="spline-noise-contrast">100 %</output></label>
+              </div>
+              <label for="spline-material">Textur <select id="spline-material"><option value="">Keine</option></select></label>
+              <label><input id="spline-transition-enabled" type="checkbox" checked> Übergang texturieren</label>
+              <label for="spline-transition-material">Übergangstextur <select id="spline-transition-material"></select></label>
+            </div>
+            <div class="shape-settings-actions">
+              <button type="button" class="secondary" id="new-spline" disabled>Neuer Spline</button>
+              <button type="button" class="secondary" id="delete-spline" hidden disabled>Spline löschen</button>
+              <button type="button" class="secondary" id="undo-spline" aria-label="Spline rückgängig machen" title="Rückgängig (Strg+Z)" disabled><svg aria-hidden="true"><use href="#undo"/></svg><span>Rückgängig</span></button>
+            </div>
+          </aside>
+          <aside class="inspector model-panel" id="model-panel" aria-labelledby="model-title" hidden>
+            <div class="inspector-heading">
+              <div class="inspector-mark model-mark"><svg aria-hidden="true"><use href="#model"/></svg></div>
+              <h2 id="model-title">3D-Modell</h2>
+            </div>
+            <div class="model-body">
+              <label class="projection-list" for="edit-projection">Projektion auswählen
+                <select id="edit-projection"><option value="">Neue Projektion</option></select>
+              </label>
+              <input type="file" id="model-file" accept=".glb,.obj" aria-describedby="model-file-info">
+              <label for="model-file" class="secondary">Modell auswählen</label>
+              <p class="model-help" id="model-file-info">GLB oder OBJ · Das Modell bleibt lokal im Browser.</p>
+              <form id="model-form" hidden>
+                <fieldset>
+                  <legend>Gizmo</legend>
+                  <div class="model-modes" id="model-modes">
+                    <button type="button" class="secondary" data-mode="translate" aria-pressed="true">Verschieben</button>
+                    <button type="button" class="secondary" data-mode="rotate" aria-pressed="false">Drehen</button>
+                    <button type="button" class="secondary" data-mode="scale" aria-pressed="false">Skalieren</button>
+                  </div>
+                  <p class="model-help" id="model-gizmo-hint">Ziehe einen Pfeil oder eine Ebene. Ein Klick aufs Gelände setzt X und Z.</p>
+                </fieldset>
+                <fieldset>
+                  <legend>Position</legend>
+                  <div class="model-fields">
+                    <label for="model-x">X<input id="model-x" type="number" step="any" required></label>
+                    <label for="model-y">Y<input id="model-y" type="number" step="any" required></label>
+                    <label for="model-z">Z<input id="model-z" type="number" step="any" required></label>
+                  </div>
+                </fieldset>
+                <fieldset>
+                  <legend>Drehung (°)</legend>
+                  <div class="model-fields">
+                    <label for="model-rx">X<input id="model-rx" type="number" step="any" value="0" required></label>
+                    <label for="model-ry">Y<input id="model-ry" type="number" step="any" value="0" required></label>
+                    <label for="model-rz">Z<input id="model-rz" type="number" step="any" value="0" required></label>
+                  </div>
+                </fieldset>
+                <fieldset>
+                  <legend>Maßstab</legend>
+                  <div class="model-fields model-scale"><label for="model-scale">Gleichmäßig<input id="model-scale" type="number" step="any" min="0" placeholder="Unterschiedlich"></label></div>
+                  <div class="model-fields">
+                    <label for="model-sx">X<input id="model-sx" type="number" step="any" min="0" required></label>
+                    <label for="model-sy">Y<input id="model-sy" type="number" step="any" min="0" required></label>
+                    <label for="model-sz">Z<input id="model-sz" type="number" step="any" min="0" required></label>
+                  </div>
+                </fieldset>
+                <label for="projection-mode">Gelände verändern</label>
+                <select id="projection-mode">
+                  <option value="both">Anheben und absenken</option>
+                  <option value="lower">Nur absenken</option>
+                  <option value="raise">Nur anheben</option>
+                </select>
+                <label class="projection-transition" for="projection-transition">Übergangsbreite
+                  <output id="projection-transition-value" for="projection-transition">8 Einheiten</output>
+                </label>
+                <input id="projection-transition" type="range" min="0" max="64" step="1" value="8" aria-describedby="projection-transition-help">
+                <p class="model-help" id="projection-transition-help">0 ergibt eine harte Kante. Höhere Werte blenden die Modellkante ins Gelände aus.</p>
+                <label for="projection-material">Textur für verändertes Gelände</label>
+                <select id="projection-material">
+                  <option value="">Keine Textur</option>
+                </select>
+                <label class="projection-preview-toggle" for="projection-slope-mask">
+                  <input id="projection-slope-mask" type="checkbox"> Fels am Hang auf Projektionsfläche aussparen
+                </label>
+                <label class="projection-preview-toggle" for="projection-preview">
+                  <input id="projection-preview" type="checkbox" aria-describedby="projection-preview-status"> Live-Vorschau im Gelände
+                </label>
+                <output class="model-help" id="projection-preview-status" aria-live="polite" hidden></output>
+                <button type="submit" class="primary" id="project-model"><svg aria-hidden="true"><use href="#lower"/></svg><span>Gelände projizieren</span></button>
+              </form>
+              <button type="button" class="secondary" id="delete-projection" hidden disabled>Projektion löschen</button>
+              <button type="button" class="secondary" id="cancel-projection" hidden>Projektion abbrechen</button>
+              <button type="button" class="secondary" id="undo-model" disabled><svg aria-hidden="true"><use href="#undo"/></svg>Letzte Geländeänderung rückgängig</button>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </div>
+    <div class="status" id="status" role="status" aria-live="polite"></div>
+  </main>
+  <dialog id="texture-creator" class="editor-dialog" aria-labelledby="texture-creator-title">
+    <form novalidate>
+      <header class="resize-heading">
+        <h2 id="texture-creator-title">Prozedurale Texturen</h2>
+        <button type="button" class="secondary" data-close aria-label="Schließen">×</button>
+      </header>
+      <div class="texture-creator-grid">
+        <div class="texture-creator-preview">
+          <div class="texture-preview-switch" role="group" aria-label="Texturvorschau">
+            <button type="button" class="secondary" data-preview="combined" aria-pressed="true">Kombiniert</button>
+            <button type="button" class="secondary" data-preview="base" aria-pressed="false">Basis</button>
+            <button type="button" class="secondary" data-preview="detail" aria-pressed="false">Detail</button>
+          </div>
+          <div class="texture-preview-frame">
+            <canvas role="img" aria-label="Kombinierte Textur" hidden></canvas>
+          </div>
+          <p>Die kombinierte Vorschau zeigt eine Basiskachel mit wiederholtem Detailrelief.</p>
+        </div>
+        <div class="texture-creator-controls">
+          <div class="texture-creator-fields">
+            <label>Vorlage
+              <select name="source">
+                <option value="new">Freie Textur</option>
+                <optgroup label="Eingebaute Vorlagen" data-examples></optgroup>
+                <optgroup label="Gespeicherte Texturen" data-saved-textures hidden></optgroup>
+              </select>
+            </label>
+            <label>Name <input name="label" type="text" maxlength="80" required></label>
+          </div>
+          <div class="texture-preview-switch" role="group" aria-label="Texturparameter bearbeiten">
+            <button type="button" class="secondary" data-edit-layer="base" aria-pressed="true">Basis einstellen</button>
+            <button type="button" class="secondary" data-edit-layer="detail" aria-pressed="false">Detail einstellen</button>
+          </div>
+          <div class="texture-layer-settings" data-layer="base">
+            <fieldset>
+              <legend>Basismuster</legend>
+              <div class="texture-creator-fields">
+                <label>Muster <select name="pattern"></select></label>
+                <label>Zufallswert <input type="number" name="seed" min="0" max="2147483647" step="1"></label>
+                <label>Grundfarbe <input type="color" name="color" value="#618745"></label>
+                <label>Akzentfarbe <input type="color" name="accentColor" value="#d1ae81"></label>
+              </div>
+              <details class="texture-parameter-group" open>
+                <summary>Basismuster bearbeiten</summary>
+                <div class="texture-parameter-list" data-parameters="baseParams"></div>
+              </details>
+              <details class="texture-parameter-group">
+                <summary>Skalierung, Drehung und Farbe</summary>
+                <div class="texture-parameter-list">
+                  <label data-slider="scale"></label>
+                  <label data-slider="angle"></label>
+                  <label data-slider="stretch"></label>
+                  <label data-slider="contrast"></label>
+                  <label data-slider="grain"></label>
+                  <label data-slider="accentAmount"></label>
+                  <label data-slider="accentPivot"></label>
+                  <label data-slider="accentWidth"></label>
+                </div>
+              </details>
+            </fieldset>
+            <fieldset>
+              <legend>Zweite Musterebene</legend>
+              <label>Muster <select name="overlayPattern"><option value="none">Aus</option></select></label>
+              <div class="texture-layer-settings" data-overlay-controls hidden>
+                <div class="texture-creator-fields">
+                  <label>Mischmodus
+                    <select name="blendMode">
+                      <option value="mix">Überblenden</option>
+                      <option value="add">Addieren</option>
+                      <option value="multiply">Multiplizieren</option>
+                      <option value="lighten">Aufhellen</option>
+                      <option value="darken">Abdunkeln</option>
+                      <option value="mask">Strukturmaske</option>
+                    </select>
+                  </label>
+                  <label>Zufallswert <input type="number" name="overlaySeed" min="0" max="2147483647" step="1"></label>
+                  <label>Ebenenfarbe <input type="color" name="overlayColor" value="#a27855"></label>
+                </div>
+                <label data-slider="blend"></label>
+                <label data-slider="maskLevel" data-mask-level hidden></label>
+                <label data-slider="overlayScale"></label>
+                <label data-slider="overlayAngle"></label>
+                <label data-slider="overlayContrast"></label>
+                <details class="texture-parameter-group">
+                  <summary>Zweite Ebene bearbeiten</summary>
+                  <div class="texture-parameter-list" data-parameters="overlayParams"></div>
+                </details>
+              </div>
+            </fieldset>
+          </div>
+          <div class="texture-layer-settings" data-layer="detail" hidden>
+            <fieldset>
+              <legend>Detailmuster</legend>
+              <div class="texture-creator-fields">
+                <label>Muster <select name="detailPattern"></select></label>
+                <label>Muster versetzen <input type="number" name="detailSeed" min="0" max="2147483647" step="1"></label>
+                <label>Zufallswert des Musters <input type="number" name="detailNoiseSeed" min="0" max="2147483647" step="1"></label>
+              </div>
+              <details class="texture-parameter-group" open>
+                <summary>Detailmuster bearbeiten</summary>
+                <div class="texture-parameter-list" data-parameters="detailParams"></div>
+              </details>
+              <label>Zweites Detailmuster <select name="detailOverlay"><option value="none">Aus</option></select></label>
+              <label data-slider="detailBlend" data-detail-blend hidden></label>
+              <details class="texture-parameter-group">
+                <summary>Zweites Detailmuster bearbeiten</summary>
+                <div class="texture-parameter-list" data-parameters="detailOverlayParams"></div>
+              </details>
+              <details class="texture-parameter-group">
+                <summary>Relief formen</summary>
+                <div class="texture-parameter-list">
+                  <label data-slider="detailContrast"></label>
+                  <label data-slider="detailCurve"></label>
+                  <label data-slider="detailWarp"></label>
+                  <label data-slider="detailBands"></label>
+                  <label data-slider="detailRepeat"></label>
+                  <label class="texture-creator-checkbox"><input type="checkbox" name="detailInvert"> Höhen umkehren</label>
+                </div>
+              </details>
+            </fieldset>
+            <fieldset>
+              <legend>Relief auf der Karte</legend>
+              <label>Kachelgröße in Karteneinheiten <input type="number" name="period" min="1" max="16384" step="1"></label>
+              <label data-slider="strength"></label>
+              <label data-slider="rotation"></label>
+            </fieldset>
+          </div>
+        </div>
+        <aside class="texture-library" aria-labelledby="texture-library-title">
+          <h3 id="texture-library-title">Texturbibliothek</h3>
+          <div class="texture-library-scroll">
+            <p class="texture-library-empty">Hier erscheinen deine gespeicherten Texturen.</p>
+            <div class="texture-library-grid"></div>
+          </div>
+        </aside>
+      </div>
+      <p class="texture-creator-status" role="status"></p>
+      <footer class="resize-footer">
+        <button type="submit" class="primary">Zum Editor hinzufügen</button>
+        <button type="submit" class="secondary" hidden>Als Kopie speichern</button>
+      </footer>
+    </form>
+    <div id="texture-library-menu" class="texture-library-menu" popover="auto" aria-label="Textur verwalten">
+      <button type="button" class="secondary" data-library-action="rename">Umbenennen</button>
+      <button type="button" class="secondary danger" data-library-action="delete">Löschen</button>
+    </div>
+  </dialog>
+  <dialog id="texture-library-edit" class="editor-dialog" aria-labelledby="texture-library-edit-title" aria-describedby="texture-library-edit-note">
+    <form novalidate>
+      <header class="resize-heading"><h2 id="texture-library-edit-title"></h2></header>
+      <div class="texture-library-edit-body">
+        <p id="texture-library-edit-note" hidden></p>
+        <label>Neuer Name <input name="name" maxlength="80" autocomplete="off"></label>
+        <p data-library-error role="status" hidden></p>
+      </div>
+      <footer class="resize-footer">
+        <button type="button" class="secondary" data-library-cancel>Abbrechen</button>
+        <button type="submit" class="primary" data-library-confirm>Speichern</button>
+      </footer>
+    </form>
+  </dialog>
+  <dialog id="bar-settings-dialog" class="editor-dialog" aria-labelledby="bar-settings-title">
+    <form id="bar-settings-form">
+      <header class="resize-heading">
+        <h2 id="bar-settings-title">BAR-Einstellungen</h2>
+        <button type="button" class="secondary" id="close-bar-settings" aria-label="Schließen">×</button>
+      </header>
+      <div class="map-info-fields">
+        <label for="bar-data-path">BAR-Installationspfad
+          <input id="bar-data-path" type="text" autocomplete="off" spellcheck="false" aria-describedby="bar-path-help bar-settings-error" required>
+        </label>
+        <p id="bar-path-help">Pfad zum Installationsordner oder zum data-Ordner.</p>
+        <p id="bar-settings-error" role="status" hidden></p>
+      </div>
+      <footer class="resize-footer">
+        <button type="submit" class="primary">Speichern</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="new-map-dialog" aria-labelledby="new-map-title">
+    <form id="new-map-form">
+      <header class="resize-heading">
+        <h2 id="new-map-title">Neue Karte</h2>
+        <button type="button" class="secondary" id="close-new-map" aria-label="Schließen">×</button>
+      </header>
+      <div class="map-info-fields new-map-fields">
+        <label class="new-map-wide">Kartenname<input name="name" type="text" value="Neue Karte" data-i18n-value required autofocus></label>
+        <label>Kurzbezeichnung<input name="shortName" type="text"></label>
+        <label>Autor<input name="author" type="text"></label>
+        <label class="new-map-wide">Beschreibung<textarea name="description" rows="2"></textarea></label>
+        <fieldset class="new-map-wide">
+          <legend>Kartengröße</legend>
+          <div class="new-map-pair">
+            <label>Breite (X)<input name="width" type="number" value="16" min="2" step="2" required></label>
+            <label>Tiefe (Z)<input name="depth" type="number" value="16" min="2" step="2" required></label>
+          </div>
+        </fieldset>
+        <fieldset class="new-map-wide">
+          <legend>Gelände <span>in Karteneinheiten</span></legend>
+          <div class="new-map-pair">
+            <label>Höhenminimum<input name="minHeight" type="number" value="-64" step="any" required></label>
+            <label>Höhenmaximum<input name="maxHeight" type="number" value="800" step="any" required></label>
+            <label>Grundhöhe<input name="elevation" type="number" value="64" step="any" required></label>
+            <label>Wasserstand<input name="waterLevel" type="number" value="0" step="any" required></label>
+          </div>
+        </fieldset>
+        <label>Grundtextur<select name="material" required></select></label>
+        <label class="new-map-starts"><input name="withStarts" type="checkbox"> Zwei 1v1-Startpositionen setzen</label>
+        <fieldset class="new-map-wide">
+          <legend>Wind</legend>
+          <div class="new-map-pair">
+            <label>Mindestwind<input name="minWind" type="number" min="0" step="any" required></label>
+            <label>Höchstwind<input name="maxWind" type="number" min="0" step="any" required></label>
+          </div>
+        </fieldset>
+        <details class="new-map-wide">
+          <summary>Metalleinstellungen</summary>
+          <div class="new-map-pair">
+            <label>Metallfaktor<input name="maxMetal" type="number" min="0" step="any" required></label>
+            <label>Extraktorradius<input name="extractorRadius" type="number" min="0" step="any" required></label>
+          </div>
+        </details>
+        <p class="new-map-wide" id="new-map-error" role="status" hidden></p>
+      </div>
+      <footer class="resize-footer">
+        <button type="submit" class="primary">Karte erstellen</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="map-info-dialog" aria-labelledby="map-info-title">
+    <form id="map-info-form">
+      <header class="resize-heading">
+        <h2 id="map-info-title">Kartenangaben</h2>
+        <button type="button" class="secondary" id="close-map-info" aria-label="Schließen">×</button>
+      </header>
+      <div class="map-info-fields">
+        <label for="info-name">Kartenname<input id="info-name" name="name" type="text" required autofocus></label>
+        <label for="info-short-name">Kurzbezeichnung<input id="info-short-name" name="shortName" type="text"></label>
+        <label for="info-author">Autor<input id="info-author" name="author" type="text"></label>
+        <label for="info-description">Beschreibung<textarea id="info-description" name="description" rows="4"></textarea></label>
+        <fieldset class="resource-fields">
+          <legend>Wind</legend>
+          <div class="new-map-pair">
+            <label>Mindestwind<input name="minWind" type="number" min="0" step="any" required></label>
+            <label>Höchstwind<input name="maxWind" type="number" min="0" step="any" required></label>
+          </div>
+        </fieldset>
+        <fieldset class="resource-fields">
+          <legend>Metall</legend>
+          <div class="new-map-pair">
+            <label>Metallfaktor<input name="maxMetal" type="number" min="0" step="any" required></label>
+            <label>Extraktorradius<input name="extractorRadius" type="number" min="0" step="any" required></label>
+          </div>
+        </fieldset>
+        <fieldset class="resource-fields">
+          <legend>Spielregeln</legend>
+          <label for="info-unit-speed">
+            <span>Einheitengeschwindigkeit <output id="info-unit-speed-value" for="info-unit-speed">100 %</output></span>
+            <input id="info-unit-speed" data-number-max="10000" data-number-step="1" name="unitSpeedPercent" type="range" min="25" max="500" step="1" value="100" aria-describedby="info-unit-speed-help">
+          </label>
+          <p id="info-unit-speed-help">Gilt für alle beweglichen Einheiten auf der gesamten Karte.</p>
+        </fieldset>
+        <p id="map-info-error" role="status" hidden></p>
+      </div>
+      <footer class="resize-footer">
+        <button type="submit" class="primary">Übernehmen</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="mirror-dialog" aria-labelledby="mirror-title">
+    <form id="mirror-form">
+      <header class="resize-heading">
+        <h2 id="mirror-title">Karte spiegeln</h2>
+        <button type="button" class="secondary" id="close-mirror" aria-label="Schließen">×</button>
+      </header>
+      <div class="resize-body">
+        <div class="mirror-controls">
+          <label>Bereich
+            <select id="mirror-mode">
+              <option value="half-x">Hälfte · West/Ost</option>
+              <option value="half-z">Hälfte · Nord/Süd</option>
+              <option value="quarter">Ecke (Viertel)</option>
+              <option value="axis">Drehbare Spiegelachse</option>
+              <option value="point">Punktspiegelung</option>
+              <option value="ring">Ring (Rotation)</option>
+            </select>
+          </label>
+          <label id="mirror-ring-settings" hidden>Spieler / Sektoren
+            <input id="mirror-ring-count" type="number" min="5" max="32" step="1" value="5" required>
+          </label>
+          <label class="mirror-range" id="mirror-angle-settings" for="mirror-angle" hidden><span id="mirror-angle-label">Achsenwinkel</span> <output id="mirror-angle-value" for="mirror-angle">0°</output>
+            <input id="mirror-angle" data-number-unit="°" type="range" min="0" max="179" step="1" value="0">
+          </label>
+          <label class="mirror-range" for="mirror-width">Glättung je Seite <output id="mirror-width-value" for="mirror-width"></output>
+            <input id="mirror-width" type="range" min="0" step="8" value="64">
+          </label>
+          <label><input id="mirror-metal" type="checkbox" checked> Metallspots mitspiegeln</label>
+          <label><input id="mirror-starts" type="checkbox" checked> Startpositionen mitspiegeln</label>
+          <label><input id="mirror-features" type="checkbox" checked> Objekte mitspiegeln</label>
+          <label id="mirror-boxes-option" hidden><input id="mirror-boxes" type="checkbox"> Startboxen mitspiegeln</label>
+        </div>
+        <div class="resize-preview">
+          <p class="mirror-preview-caption" id="mirror-preview-caption">Quelle in der Draufsicht wählen</p>
+          <div class="mirror-sketch" role="group" aria-labelledby="mirror-preview-caption">
+            <canvas id="mirror-map-preview" aria-hidden="true"></canvas>
+            <div id="mirror-regions"></div>
+            <canvas id="mirror-ring-bands" aria-hidden="true" hidden></canvas>
+            <i id="mirror-band-x" aria-hidden="true"></i><i id="mirror-band-z" aria-hidden="true"></i>
+          </div>
+          <div class="resize-legend mirror-legend"><span>Quelle</span><span>Glättung</span></div>
+        </div>
+      </div>
+      <p class="resize-effect" id="mirror-effect" aria-live="polite"></p>
+      <fieldset class="mirror-live-options" id="mirror-live-options">
+        <legend>Live spiegeln</legend>
+        <label><input id="live-mirror-terrain" type="checkbox" checked> Geländewerkzeuge</label>
+        <label><input id="live-mirror-feature" type="checkbox" checked> Objekte</label>
+        <label><input id="live-mirror-metal" type="checkbox" checked> Metallspots</label>
+        <label><input id="live-mirror-start" type="checkbox"> Startpositionen</label>
+      </fieldset>
+      <footer class="resize-footer">
+        <button type="button" class="secondary" id="undo-mirror" hidden><svg aria-hidden="true"><use href="#undo"/></svg>Spiegelung rückgängig</button>
+        <button type="button" class="secondary" id="stop-live-mirror" hidden>Live ausschalten</button>
+        <button type="button" class="secondary" id="start-live-mirror">Live einschalten</button>
+        <button type="submit" class="primary" id="apply-mirror">Spiegelung übernehmen</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="resize-dialog" aria-labelledby="resize-title">
+    <form id="resize-form">
+      <header class="resize-heading">
+        <div><h2 id="resize-title">Kartengröße ändern</h2><p id="resize-current"></p></div>
+        <button type="button" class="secondary" id="close-resize" aria-label="Schließen">×</button>
+      </header>
+      <div class="resize-body">
+        <div class="resize-controls">
+          <div class="resize-dimensions">
+            <label for="resize-width">Breite (X)<input type="number" id="resize-width" min="2" step="2" required></label>
+            <label for="resize-depth">Tiefe (Z)<input type="number" id="resize-depth" min="2" step="2" required></label>
+          </div>
+          <fieldset>
+            <legend>Fester Anker</legend>
+            <div class="anchor-grid">
+              <label class="nw"><input type="radio" name="anchor" value="nw" aria-label="Nordwest"><span title="Nordwest">↖</span></label>
+              <label class="ne"><input type="radio" name="anchor" value="ne" aria-label="Nordost"><span title="Nordost">↗</span></label>
+              <label class="center"><input type="radio" name="anchor" value="center" aria-label="Mitte" checked><span title="Mitte">•</span></label>
+              <label class="sw"><input type="radio" name="anchor" value="sw" aria-label="Südwest"><span title="Südwest">↙</span></label>
+              <label class="se"><input type="radio" name="anchor" value="se" aria-label="Südost"><span title="Südost">↘</span></label>
+            </div>
+            <p id="anchor-hint">Die Ränder verschieben sich gleichmäßig um die Mitte.</p>
+          </fieldset>
+        </div>
+        <div class="resize-preview" aria-label="Größenvergleich in der Draufsicht">
+          <div class="resize-sketch" id="resize-sketch" aria-hidden="true"><i id="resize-after"></i><i id="resize-before"></i></div>
+          <div class="resize-legend"><span>Aktuell</span><span>Neu</span></div>
+        </div>
+      </div>
+      <p class="resize-effect" id="resize-effect" role="status"></p>
+      <footer class="resize-footer">
+        <button type="button" class="secondary" id="undo-resize" title="Letzte Größenänderung rückgängig machen" hidden><svg aria-hidden="true"><use href="#undo"/></svg>Größe rückgängig</button>
+        <button type="submit" class="primary" id="apply-resize" disabled>Größe übernehmen</button>
+      </footer>
+    </form>
+  </dialog>
+</body>
+</html>

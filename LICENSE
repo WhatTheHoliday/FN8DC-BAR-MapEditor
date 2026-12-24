@@ -1,0 +1,54 @@
+FN8DC BAR Map Editor License 1.0
+
+1. Scope
+
+This license applies to the FN8DC BAR Map Editor code and documentation
+made available under these terms by their copyright holders (the
+"Editor"). It does not apply to the separately licensed Lua gadget in
+map_unit_speed.lua or to other material accompanied by its own license.
+
+2. Noncommercial use and development
+
+The copyright holders grant you permission to copy, run, study, and
+modify the Editor for noncommercial purposes. You may share patches for
+noncommercial collaboration, including bug fixes and pull requests.
+
+A purpose is noncommercial if it is not primarily directed toward
+commercial advantage or monetary compensation. Making maps for payment,
+selling copies of the Editor, and charging for access to a hosted
+Editor require separate permission from the copyright holders.
+
+3. GitHub forks and separate releases
+
+GitHub forks. You may use GitHub's built-in Fork feature to create and
+keep a public fork of the Editor's public repository, including an
+initially unchanged copy. You may share noncommercial development work
+in that fork, including bug fixes and work in progress. This permission
+covers ordinary access to the fork's source code, including GitHub's
+automatic source downloads from the repository. The rights granted
+under GitHub's Terms of Service are unaffected.
+
+Separate releases. Every separate release of the Editor requires prior
+permission from the copyright holders. This applies to unchanged and
+modified versions, including versions with new features, whether the
+release is free of charge or paid. A separate release includes offering
+the Editor in source or runnable form as a separately packaged download
+or as an independently distributed project, including a release offered
+from or linked from a GitHub fork.
+
+If the copyright holders authorize a separate release, keep the existing
+copyright and license notices and include a copy of this license. In
+your release or project documentation, identify the FN8DC BAR Map Editor
+as the original project, link to its upstream repository if available,
+and describe any changes. You may give your fork a different name.
+Do not present it as an official release of the original project
+without permission.
+
+4. Other rights and disclaimer
+
+Rights not granted by this license are reserved. Statutory rights that
+cannot be restricted by agreement are unaffected.
+
+To the extent permitted by applicable law, the Editor is provided as is,
+without warranties. The copyright holders are not liable for loss or
+damage arising from its use to the extent permitted by applicable law.
