@@ -335,6 +335,7 @@
             <div class="list-heading"><span id="marker-heading">Spot</span><span>Position X / Z</span></div>
             <ul class="spot-list" id="spot-list" aria-label="Metallspots auf der Karte"></ul>
             <p class="empty-list" id="empty-list" hidden>Setze einen Metallspot auf der Karte.</p>
+            <p class="empty-list" id="archive-feature-count" hidden></p>
             <section class="spot-inspector" aria-labelledby="selection-title">
               <h3 id="selection-title">Position bearbeiten</h3>
               <p id="selection-hint">Wähle eine Position aus und ziehe sie auf der Karte oder ändere ihre Koordinaten hier.</p>
@@ -355,7 +356,7 @@
                   <output id="spot-mex-check"></output>
                 </div>
                 <label id="feature-rotation-field" class="feature-rotation" for="feature-rotation" hidden>
-                  Drehung (°)<input id="feature-rotation" type="number" min="0" max="359" step="1" required disabled>
+                  Drehung (°)<input id="feature-rotation" type="number" min="0" max="360" step="any" required disabled>
                 </label>
                 <div class="selection-actions">
                   <button type="submit" class="secondary">Übernehmen</button>

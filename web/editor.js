@@ -425,6 +425,9 @@ async function init() {
   const reloadMovementProfiles = setupMovementOverlay(view, async () => (await get('/api/movement')).json());
   const featureCatalog = new Map(metadata.featureCatalog.flatMap(({ icon, items }) =>
     items.map(([id, label]) => [id, { label, icon }])));
+  const nativeArchiveFeatures = (metadata.importedFeatures ?? []).filter(point => Number.isInteger(point.nativeSource));
+  const scriptedArchiveFeatures = (metadata.importedFeatures ?? []).filter(point => point.nativeSource === undefined);
+  let archiveFeaturePreview;
   const featureCategory = $('feature-category');
   const featureType = $('feature-type');
   const featureRotation = $('feature-rotation');
@@ -501,7 +504,10 @@ async function init() {
     overlaySummary.focus();
   });
 
-  let features = (saved?.features ?? []).map((point, index) =>
+  const draftFeatures = saved?.features ?? [];
+  const initialFeatures = saved?.editableNativeFeatures || !nativeArchiveFeatures.length ? draftFeatures :
+    [...draftFeatures, ...projectArchiveFeatures(nativeArchiveFeatures)];
+  let features = initialFeatures.map((point, index) =>
     ({ ...point, id: nextId++, link: saved?.featureLinks?.[index] ?? undefined }));
   for (const [i, group] of metadata.featureCatalog.entries()) featureCategory.add(new Option(group.label, i));
   function availableFeatureTypes(category) {
@@ -884,6 +890,7 @@ async function init() {
         mapText,
         mapResources, metalStrengths: spots.map(spot => spot.strength ?? null),
         features: featurePlacements(),
+        ...(nativeArchiveFeatures.length && { editableNativeFeatures: true }),
         heightEncoding: 2, terrainShapes,
         heights, colors: painted, groundTiles: paintedGround, groundOwners, groundResolution, detailPaint, detailExport,
         hideDetailPreview: !detailPreview, mapImage, mapImageFullPreview, nativePreview, customTextures: textures,
@@ -1068,7 +1075,9 @@ async function init() {
   };
 
   function featurePlacements() {
-    return features.map(({ x, z, type, rotation }) => ({ x, z, type, rotation }));
+    return features.map(({ x, z, type, rotation, nativeSource }) => ({
+      x, z, type, rotation, ...(nativeSource !== undefined && { nativeSource }),
+    }));
   }
 
   function saveFeatures(message, keepMirrorUndo = false) {
@@ -1271,8 +1280,42 @@ async function init() {
     }
   }
 
+  function projectArchiveFeatures(source) {
+    let points = source;
+    let layout = baseMap;
+    for (const op of currentPlacementOps()) {
+      if (op.kind === 'resize') {
+        const [dx, dz] = op.shift, [left, top, right, bottom] = op.bounds;
+        points = points.filter(({ x, z }) => x >= left && z >= top && x < right && z < bottom)
+          .map(point => ({ ...point, x: point.x + dx, z: point.z + dz }));
+        const [worldX, worldZ] = op.size;
+        layout = { worldX, worldZ };
+      } else if (op.features) {
+        const { worldX, worldZ } = layout;
+        const snap = (x, z) => ({ x: Math.max(0, Math.min(worldX - 1, x)), z: Math.max(0, Math.min(worldZ - 1, z)) });
+        const mirrored = op.kind === 'ring' ? ringPoints(points, layout, op, snap) :
+          op.kind === 'axis' || op.kind === 'point' ? centeredMirrorPoints(points, layout, op, snap) :
+          mirrorPoints(points, layout, { x: op.axes[0], z: op.axes[1] });
+        points = mirrored.map(({ copy, turn, flips, reflection, ...point }) => copy ? {
+          ...point, rotation: symmetryHeading(point.rotation, { flips: reflection ?? flips ?? 0, turn: turn ?? 0 }),
+        } : point);
+      }
+    }
+    return points;
+  }
+
+  function archiveFeatureMarkers() {
+    if (!scriptedArchiveFeatures.length) return [];
+    if (archiveFeaturePreview?.map === map && archiveFeaturePreview.ops === placementOps) return archiveFeaturePreview.points;
+    const markers = projectArchiveFeatures(scriptedArchiveFeatures)
+      .map((point, index) => ({ ...point, id: -index - 1, readOnly: true }));
+    archiveFeaturePreview = { map, ops: placementOps, points: markers };
+    return markers;
+  }
+
   function updateFeatureMarkers() {
-    view.setMarkers('feature', features.map(point => ({ ...point, icon: featureCatalog.get(point.type)?.icon ?? 'prop' })),
+    view.setMarkers('feature', [...archiveFeatureMarkers(), ...features].map(point =>
+      ({ ...point, icon: featureCatalog.get(point.type)?.icon ?? 'prop' })),
       selected?.kind === 'feature' ? selected.id : null);
   }
 
@@ -1291,6 +1334,10 @@ async function init() {
     $('feature-rotation-field').hidden = !isFeature;
     featureRotation.disabled = !isFeature;
     if (isFeature) featureRotation.value = active.rotation;
+    const positionX = elements['spot-x'], positionZ = elements['spot-z'];
+    positionX.step = positionZ.step = isFeature ? 'any' : '1';
+    positionX.max = Math.max(map.worldX - 1, isFeature ? active.x : 0);
+    positionZ.max = Math.max(map.worldZ - 1, isFeature ? active.z : 0);
     metalEditField = null;
     const minimum = panelKind === 'start' && map.starts.length <= minimumStarts;
     const removeButton = $('remove-spot');
@@ -1339,6 +1386,9 @@ async function init() {
     if (activeRow) list.querySelector(`[data-id="${activeRow}"]`)?.focus({ preventScroll: true });
     $('spot-count').textContent = entries.length;
     $('empty-list').hidden = entries.length > 0;
+    const archiveCount = panelKind === 'feature' ? archiveFeatureMarkers().length : 0;
+    $('archive-feature-count').hidden = !archiveCount;
+    $('archive-feature-count').textContent = archiveCount ? t`${archiveCount} Objekte aus dem SD7-Archiv in der Vorschau` : '';
     list.hidden = entries.length === 0;
     updateUndoButtons();
     updateDraftStatus();
@@ -6140,7 +6190,9 @@ async function init() {
     event.preventDefault();
     if (selected !== null && !gesture) {
       const { kind } = selected;
-      const center = snapped(kind, elements['spot-x'].valueAsNumber, elements['spot-z'].valueAsNumber);
+      const x = elements['spot-x'].valueAsNumber, z = elements['spot-z'].valueAsNumber;
+      const current = markerPosition(selected);
+      const center = kind === 'feature' && current?.x === x && current.z === z ? { x, z } : snapped(kind, x, z);
       if (kind === 'metal' && metalEditField) {
         if (metalEditField === 'yield') {
           showSpotYield();
@@ -6162,7 +6214,7 @@ async function init() {
           return;
         }
       } else {
-        move(selected, center, kind === 'feature' ? featureRotation.valueAsNumber : undefined);
+        move(selected, center, kind === 'feature' ? featureRotation.valueAsNumber % 360 : undefined);
       }
       updateSelection();
     }
@@ -6261,6 +6313,8 @@ async function init() {
       if (finePaint.length || grain || automaticPaint) refreshGroundPaint();
       const automaticExport = await encodeAutomaticPaint(automaticPaint);
       const binary = Boolean(mapImage || finePaint.length || automaticExport);
+      const placements = featurePlacements();
+      const newFeatures = placements.filter(point => point.nativeSource === undefined);
       const metadata = JSON.stringify({
           size: [map.width, map.depth], starts: map.starts, textureSource: map.textureSource,
           ...(Object.keys(recipes).length && { textureLibrary: recipes }),
@@ -6269,7 +6323,8 @@ async function init() {
           ...(Object.keys(mapText).length && { mapText }),
           ...(Object.keys(mapResources).length && { mapResources }),
           ...(spots.some(spot => spot.strength != null) && { metalStrengths: spots.map(spot => spot.strength ?? null) }),
-          ...(features.length && { features: featurePlacements() }),
+          ...(newFeatures.length && { features: newFeatures }),
+          ...(nativeArchiveFeatures.length && { nativeFeatures: placements.filter(point => point.nativeSource !== undefined) }),
           texture: newMap || editedTexture || slopeRock.enabled || beach.enabled || (mexTexture.enabled && spots.length) || textureTiles || mapImage || placementResampled || detailExport && detailTiles.size || finePaint.length ? encodeTexture(surfaceColors) : null, waterLevel,
           ...(detailExport && exportDetails(weights)),
           ...(automaticExport && { automaticPaint: automaticExport.metadata, imageBytes: mapImage?.file.size ?? 0 }),

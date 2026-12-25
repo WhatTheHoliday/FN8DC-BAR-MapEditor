@@ -1,4 +1,6 @@
 {
+  "{0} Objekte aus dem SD7-Archiv in der Vorschau": "Previewing {0} objects from the SD7 archive",
+  "Die SMF-Objekte passen nicht zur importierten Karte.": "The SMF objects do not match the imported map.",
   " · BAR-Vorschau bereit": " · BAR preview ready",
   " · BAR-Vorschau konnte lokal nicht gespeichert werden": " · Could not save BAR preview locally",
   " · Kartenlimit erreicht": " · Map limit reached",

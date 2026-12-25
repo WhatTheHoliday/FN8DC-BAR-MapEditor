@@ -2125,7 +2125,7 @@ export function createViewport(container, compass, importId) {
       if (!aim(event)) return null;
       const kinds = kind ? [kind] : Object.keys(markers);
       const candidates = kinds.filter(key => (key !== 'metal' || metalMaterial.visible) && (key !== 'start' || showStartMarkers))
-        .flatMap(key => [...markers[key].values()].map(marker =>
+        .flatMap(key => [...markers[key].values()].filter(marker => !marker.userData.readOnly).map(marker =>
           marker.visible ? marker : marker.userData.featureModel));
       const hit = raycaster.intersectObjects(candidates, true).find(result => result.object.userData.ref);
       if (!hit || (groundPoint && hit.distance > camera.position.distanceTo(groundPoint))) return null;
@@ -2150,7 +2150,7 @@ export function createViewport(container, compass, importId) {
         }
       }
       const currentLabels = new Set();
-      for (const { id, x, z, readout, icon, rotation, type } of positions) {
+      for (const { id, x, z, readout, icon, rotation, type, readOnly } of positions) {
         const material = readout ? metalLabelMaterial(readout) : null;
         let marker = group.get(id);
         if (!marker) {
@@ -2160,7 +2160,7 @@ export function createViewport(container, compass, importId) {
             : kind === 'feature' ? featureMaterials[icon] : [metalMaterial, selectedMaterial];
           marker = new THREE.Sprite(materials[0]);
           marker.renderOrder = 2;
-          marker.userData = { ref: { kind, id }, materials };
+          marker.userData = { ref: { kind, id }, materials, readOnly };
           if (kind === 'metal') {
             const label = new THREE.Sprite(material);
             label.renderOrder = 3;

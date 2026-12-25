@@ -19,7 +19,7 @@ from export_test_map import (
     DEFAULT_EXTRACTOR_RADIUS, DEFAULT_MAX_WIND, DEFAULT_MIN_WIND, HEIGHT_STEP, LEGACY_EXTRACTOR_RADIUS,
     MAX_MAP_SIZE, METAL_CELL, MEX_LAYOUT_MARKER, MEX_LAYOUT_VERSION, SIZE_UNIT, TEXTURE_LIBRARY_MEMBER, project_texture,
 )
-from map_features import FEATURE_NAME, FEATURE_POINTER, add_features, read_features, write_features
+from map_features import FEATURE_NAME, FEATURE_PLACEMENT_VERSION, FEATURE_POINTER, add_features, read_features, write_features
 from map_detail import DETAIL_MARKER, DETAIL_MASK, detail_assets, with_detail_settings
 from map_diffuse import centered_mirror_axes
 from map_text import MAP_TEXT_FIELDS, lua_string, read_lua_string
@@ -361,6 +361,107 @@ def cached_feature_types(seven_zip, cache):
     return imported_feature_types(seven_zip, archive, (cache / "map.smf").read_bytes(), zip_entries(seven_zip, archive))
 
 
+def featureplacer_records(source):
+    wrapper = "local config, extra = (function(...)\n"
+    separator = "\nend)(...)\nif type(config) ~= 'table' then return config, extra end\nlocal operations = "
+    operations = []
+    while source.startswith(wrapper):
+        body, found, suffix = source.rpartition(separator)
+        if not found or not suffix.endswith("\nreturn config, extra\n"):
+            break
+        layout = json.loads(suffix.split("\n", 1)[0].replace("{", "[").replace("}", "]"))
+        for row in reversed(layout):
+            mode, width, depth, *args = row
+            limit = SIZE_UNIT * MAX_MAP_SIZE
+            if not (0 < width <= limit and 0 < depth <= limit):
+                raise ValueError("Invalid feature placement layout")
+            op = {"size": (width, depth), "features": True}
+            if mode == 0 and len(args) == 6:
+                op.update(kind="resize", shift=args[:2], bounds=args[2:])
+            elif mode == 1 and len(args) == 2 and all(axis in (-1, 0, 1) for axis in args):
+                op.update(kind="mirror", axes=args)
+            elif mode == 2 and len(args) == 2 and type(args[0]) is int and 5 <= args[0] <= 32 and 0 <= args[1] < args[0]:
+                op.update(kind="ring", count=args[0], source=args[1])
+            elif mode in (3, 4) and len(args) == 2 and math.isfinite(args[0]) and args[1] in (-1, 1):
+                op.update(kind="axis" if mode == 3 else "point", angle=args[0], side=args[1])
+            else:
+                raise ValueError("Invalid feature placement operation")
+            operations.append(op)
+        source = body[len(wrapper):]
+
+    parts = tokens(source)
+    records = []
+    for i, part in enumerate(parts):
+        if part[0] != "{" or i < 2 or parts[i - 1][0] != "=":
+            continue
+        key = parts[i - 2][0]
+        if key == "]" and i >= 5 and parts[i - 4][0] == "[":
+            key = read_lua_string(parts[i - 3][0]) or ""
+        if key.lower() != "objectlist":
+            continue
+        end = closing(parts, i)
+        index = i + 1
+        while index < end:
+            if parts[index][0] == "{":
+                last = closing(parts, index)
+                try:
+                    placement = dict(fields(parts, index, last))
+                    value = placement["name"]
+                    name = (read_lua_string(parts[value][0]) or "").lower()
+                    if FEATURE_NAME.fullmatch(name) and parts[value + 1][0] in (",", ";", "}"):
+                        x, z = (static_number(parts, placement[axis]) for axis in ("x", "z"))
+                        heading = static_number(parts, placement["rot"]) if "rot" in placement else 0
+                        records.append((name, x, 0, z, heading, 1))
+                except (KeyError, ValueError):
+                    pass
+                index = last
+            index += 1
+        break
+    return apply_feature_operations(records, reversed(operations))
+
+
+def editable_feature_sources(names, records, limits):
+    width, depth = limits
+    names = [name.decode("ascii", errors="replace").lower() for name in names]
+    return {index: names[kind] for index, (kind, x, _, z, heading, _) in enumerate(records)
+            if 0 <= kind < len(names) and FEATURE_NAME.fullmatch(names[kind]) and
+            0 <= x < width and 0 <= z < depth and math.isfinite(heading)}
+
+
+def heading_degrees(heading):
+    return (heading % 65536) * 360 / 65536
+
+
+def imported_feature_placements(seven_zip, archive, data, entries, limits):
+    names, records = read_features(data)
+    placements = []
+    for index, name in editable_feature_sources(names, records, limits).items():
+        _, x, _, z, heading, _ = records[index]
+        placements.append({"type": name, "x": x, "z": z, "rotation": heading_degrees(heading), "nativeSource": index})
+    member = entries.get("mapconfig/featureplacer/set.lua")
+    if member and 0 < member[1] <= 4 * 1024 * 1024:
+        source = subprocess.run([seven_zip, "e", "-so", "-spd", "--", archive, member[0]],
+                                capture_output=True, check=True, timeout=30).stdout
+        try:
+            width, depth = limits
+            placements.extend({"type": name, "x": x, "z": z, "rotation": heading_degrees(heading)}
+                              for name, x, _, z, heading, _ in featureplacer_records(source.decode("utf-8-sig", errors="replace"))
+                              if 0 <= x < width and 0 <= z < depth and math.isfinite(heading))
+        except (ValueError, TypeError, IndexError, OverflowError, RecursionError):
+            # The editor previews literal placements and preserves scripts that compute them at runtime.
+            pass
+    return placements
+
+
+@lru_cache(maxsize=32)
+def cached_feature_placements(seven_zip, cache):
+    archive = cache / "source.sd7"
+    data = (cache / "map.smf").read_bytes()
+    width, depth, *_ = read_smf(data)
+    return imported_feature_placements(seven_zip, archive, data, zip_entries(seven_zip, archive),
+                                       (width * HEIGHT_STEP, depth * HEIGHT_STEP))
+
+
 def read_smf(data):
     if len(data) < SMF.size:
         raise ValueError(t("Der SMF-Header ist unvollständig."))
@@ -558,6 +659,8 @@ def read_import(seven_zip, archive, cache):
         "mapResources": {**info.editor_map_resources(member[0]), UNIT_SPEED_FIELD: unit_speed or DEFAULT_UNIT_SPEED},
         "mexLayoutVersion": MEX_LAYOUT_VERSION,
         "importedFeatureTypes": imported_feature_types(seven_zip, archive, data, entries),
+        "importedFeatureVersion": FEATURE_PLACEMENT_VERSION,
+        "importedFeatures": imported_feature_placements(seven_zip, archive, data, entries, (w * HEIGHT_STEP, h * HEIGHT_STEP)),
         **metal_strength_metadata(regions.values()),
     }
     (cache / "map.json").write_text(json.dumps(meta), encoding="utf-8")
@@ -783,6 +886,32 @@ def transform_features(data, operations):
     if not struct.unpack_from("<i", data, FEATURE_POINTER)[0]:
         return
     names, records = read_features(data)
+    write_features(data, names, apply_feature_operations(records, operations))
+
+
+def edited_feature_records(data, placements, original_limits, operations):
+    names, records = read_features(data)
+    editable = editable_feature_sources(names, records, original_limits)
+    replacements = {}
+    for source, x, z, rotation in placements:
+        if source not in editable:
+            raise ValueError(t("Die SMF-Objekte passen nicht zur importierten Karte."))
+        kind, _, y, _, heading, scale = records[source]
+        if rotation != heading_degrees(heading):
+            heading = (round(rotation * 65536 / 360) + 32768) % 65536 - 32768
+        replacements.setdefault(source, []).append((kind, x, y, z, heading, scale))
+    if not any(op["kind"] == "resize" or op["features"] for op in operations):
+        result = []
+        for index, record in enumerate(records):
+            result.extend(replacements.get(index, ()) if index in editable else (record,))
+        return names, result
+    # Editable placements already use the final layout. Apply the archive operations to the remaining records.
+    remaining = [record for index, record in enumerate(records) if index not in editable]
+    return names, [*apply_feature_operations(remaining, operations),
+                   *(record for group in replacements.values() for record in group)]
+
+
+def apply_feature_operations(records, operations):
     for op in operations:
         if op["kind"] == "resize":
             dx, dz = op["shift"]
@@ -791,7 +920,7 @@ def transform_features(data, operations):
                        for kind, x, y, z, heading, scale in records if x0 <= x < x1 and z0 <= z < z1]
         elif op["features"]:
             records = mirror_feature_records(records, op)
-    write_features(data, names, records)
+    return records
 
 
 def mirror_feature_records(records, op):
@@ -884,7 +1013,7 @@ def build_minimap(image):
     return result
 
 
-def resize_smf(data, cache, dims, heights, texture, metal_raster, operations):
+def resize_smf(data, cache, dims, heights, texture, metal_raster, operations, native_features=None):
     original_end = len(data)
     old_w, old_h, _, _, _, tile_offset, _, _ = read_smf(data)
     w, h, texture_source, _ = dims
@@ -905,7 +1034,10 @@ def resize_smf(data, cache, dims, heights, texture, metal_raster, operations):
     if not SMF.size <= type_offset <= type_end <= len(data):
         raise ValueError(t("Die SMF-Geländetypen sind unvollständig."))
     terrain_types = bytes(project_grid(data[type_offset:type_end], old_w // 2, w, h, texture_source, 2))
-    transform_features(data, operations)
+    if native_features is None:
+        transform_features(data, operations)
+    else:
+        write_features(data, *native_features)
     header_end, extra_pointers, known_headers = resize_vegetation(data, old_w, old_h, w, h, texture_source)
     struct.pack_into("<2i", data, 24, w, h)
     append_chunk(data, 52, heights)
@@ -1284,7 +1416,7 @@ def transform_lua_assets(seven_zip, archive, output, operations):
 def write_import(seven_zip, cache, output, revision, starts, spots, sources, heights, texture, water, *,
                  height_range=None, resize=None, metal_flips=None, texture_tiles=None, placement_ops=None, map_text=None,
                  metal_strengths=None, map_resources=None, features=(), compiled_texture=None, detail_mask=None,
-                 texture_library=None):
+                 texture_library=None, native_features=None):
     assets = json.loads((cache / "assets.json").read_text(encoding="utf-8"))
     data = bytearray((cache / "map.smf").read_bytes())
     w, h, low, high, height, tiles, minimap, metal = read_smf(data)
@@ -1294,6 +1426,8 @@ def write_import(seven_zip, cache, output, revision, starts, spots, sources, hei
         dx, dz, *bounds = (value * HEIGHT_STEP for value in (source or (0, 0, 0, 0, w, h)))
         operations = [{"kind": "resize", "size": [new_w * HEIGHT_STEP, new_h * HEIGHT_STEP],
                        "shift": [dx, dz], "bounds": bounds}]
+    if native_features is not None:
+        native_features = edited_feature_records(data, native_features, (w * HEIGHT_STEP, h * HEIGHT_STEP), operations)
     info = MapInfo(cache / "mapinfo.lua", w * HEIGHT_STEP, h * HEIGHT_STEP)
     legacy_mex_layout = info.has_legacy_editor_mex_layout(assets["smf"])
     if legacy_mex_layout:
@@ -1314,13 +1448,15 @@ def write_import(seven_zip, cache, output, revision, starts, spots, sources, hei
         content = content or (0, 0, 0, 0, w, h)
         metal_raster = edit_metal(data[metal:metal_end], regions, spots, sources, w // 2, h // 2,
                                 resize=(new_w // 2, new_h // 2, content), flips=metal_flips, strengths=metal_strengths)
-        tiles, texture, original = resize_smf(data, cache, resize, heights, texture, metal_raster, operations)
+        tiles, texture, original = resize_smf(data, cache, resize, heights, texture, metal_raster, operations, native_features)
         w, h, minimap = new_w, new_h, 0
     else:
         data[metal:metal_end] = edit_metal(data[metal:metal_end], regions, spots, sources, w // 2, h // 2,
                                          flips=metal_flips, strengths=metal_strengths)
         original = None
-        if any(op["kind"] == "resize" or op["features"] for op in operations):
+        if native_features is not None:
+            write_features(data, *native_features)
+        elif any(op["kind"] == "resize" or op["features"] for op in operations):
             transform_features(data, operations)
     add_features(data, features)
     # Distinguish the edited map from the original in Recoil's map data.

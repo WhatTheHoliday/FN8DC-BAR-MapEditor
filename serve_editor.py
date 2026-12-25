@@ -34,14 +34,15 @@ from export_test_map import (
 )
 from feature_previews import preview_model, preview_texture
 from movement_profiles import movement_catalog
-from import_sd7 import (MAX_ARCHIVE, MAX_TEXTURE_LIBRARY_BYTES, MapInfo, cached_feature_types, metal_strength_metadata,
+from import_sd7 import (MAX_ARCHIVE, MAX_TEXTURE_LIBRARY_BYTES, MapInfo, cached_feature_placements, cached_feature_types, metal_strength_metadata,
                         native_diffuse, read_import, read_smf, save_upload, texture_library_bytes, write_import)
 from map_detail import (BASE_GRAIN_SIZE, CUSTOM_DETAIL_SIZE, DEFAULT_CUSTOM_DETAIL_PERIOD, DEFAULT_CUSTOM_DETAIL_STRENGTH,
                         MAX_CUSTOM_DETAIL_PERIOD, MAX_CUSTOM_DETAIL_STRENGTH, apply_base_grain, bake_custom_detail, detail_pixels, detail_sources, detail_tiles)
 from map_diffuse import (GROUND_PAINT_BYTES, GROUND_PAINT_TILE, MAX_MAP_IMAGE_BYTES, compose_map_image,
                          composite_automatic_paint, composite_ground_paint,
                          paint_diffuse, remap_diffuse_tiles, transform_diffuse, valid_centered_mirror, valid_ring, validate_projection)
-from map_features import BAR_FEATURE_NAMES, FEATURE_LIMIT, bar_features, catalog_group, parse_features
+from map_features import (BAR_FEATURE_NAMES, FEATURE_LIMIT, FEATURE_PLACEMENT_VERSION, bar_features, catalog_group,
+                          parse_features, parse_native_features)
 from map_preview import install_lobby_preview
 from map_text import parse_map_text, valid_map_text
 from map_unit_speed import DEFAULT_UNIT_SPEED, UNIT_SPEED_FIELD, valid_unit_speed
@@ -603,6 +604,9 @@ class EditorHandler(BaseHTTPRequestHandler):
                 feature_types = metadata.get("importedFeatureTypes")
                 if feature_types is None:
                     feature_types = cached_feature_types(self.seven_zip, cache)
+                if metadata.get("importedFeatureVersion") != FEATURE_PLACEMENT_VERSION:
+                    metadata["importedFeatures"] = cached_feature_placements(self.seven_zip, cache)
+                    metadata["importedFeatureVersion"] = FEATURE_PLACEMENT_VERSION
                 custom = [(name, name) for name in feature_types if name not in BAR_FEATURE_NAMES]
                 features = bar_features(editor_language.get())
                 if custom:
@@ -735,6 +739,11 @@ class EditorHandler(BaseHTTPRequestHandler):
             if placements and feature_types is None:
                 feature_types = cached_feature_types(self.seven_zip, cache)
             features = parse_features(placements, limits, feature_types or ())
+            native_features = None
+            if "nativeFeatures" in payload:
+                if not imported:
+                    raise ValueError(t("Die SMF-Objekte passen nicht zur importierten Karte."))
+                native_features = parse_native_features(payload["nativeFeatures"], limits)
             map_text = parse_map_text(payload.get("mapText"))
             map_resources = parse_map_resources(payload.get("mapResources"))
             map_setup = parse_new_map_setup(payload.get("mapSetup")) if new_map else {}
@@ -891,6 +900,8 @@ class EditorHandler(BaseHTTPRequestHandler):
         layout = sha256(f"mex layout {MEX_LAYOUT_VERSION}\0".encode("ascii") + json.dumps(spots).encode("ascii"))
         if features:
             layout.update(b"map features\0" + json.dumps(features).encode("ascii"))
+        if native_features is not None:
+            layout.update(b"native map features\0" + json.dumps(native_features).encode("ascii"))
         if any(value is not None for value in strengths):
             layout.update(b"metal strengths\0" + json.dumps(list(zip(payload["metalSpots"], strengths))).encode("ascii"))
         if map_resources:
@@ -1001,6 +1012,7 @@ class EditorHandler(BaseHTTPRequestHandler):
                                        placement_ops=placement_ops,
                                        map_text=map_text,
                                        metal_strengths=strengths, map_resources=map_resources, features=features,
+                                       native_features=native_features,
                                        resize=(width, depth, source, content_source) if resized else None,
                                        compiled_texture=compiled_texture, detail_mask=detail_mask,
                                        texture_library=texture_library) if imported else export_map(
