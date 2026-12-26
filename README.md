@@ -2,6 +2,8 @@
 
 ![FN8DC BAR Map Editor showing an example map](mapEditorTestMap.JPG)
 
+**[Watch the editor tutorial on YouTube](https://www.youtube.com/watch?v=CSe7Blh2JzI)** for a walkthrough of all the editor's features.
+
 The editor opens **Kiesbecken**, a procedurally generated 4 × 4 test map with two fixed start positions and eight metal spots. Choose **New Map** to create your own project or **Open SD7** to load an existing Beyond All Reason map.
 
 ## Run the editor locally
