@@ -42,7 +42,7 @@ from map_diffuse import (GROUND_PAINT_BYTES, GROUND_PAINT_TILE, MAX_MAP_IMAGE_BY
                          composite_automatic_paint, composite_ground_paint,
                          paint_diffuse, remap_diffuse_tiles, transform_diffuse, valid_centered_mirror, valid_ring, validate_projection)
 from map_features import (BAR_FEATURE_NAMES, FEATURE_LIMIT, FEATURE_PLACEMENT_VERSION, bar_features, catalog_group,
-                          parse_features, parse_native_features)
+                          parse_feature_edits, parse_features)
 from map_preview import install_lobby_preview
 from map_text import parse_map_text, valid_map_text
 from map_unit_speed import DEFAULT_UNIT_SPEED, UNIT_SPEED_FIELD, valid_unit_speed
@@ -739,11 +739,12 @@ class EditorHandler(BaseHTTPRequestHandler):
             if placements and feature_types is None:
                 feature_types = cached_feature_types(self.seven_zip, cache)
             features = parse_features(placements, limits, feature_types or ())
-            native_features = None
-            if "nativeFeatures" in payload:
-                if not imported:
-                    raise ValueError(t("Die SMF-Objekte passen nicht zur importierten Karte."))
-                native_features = parse_native_features(payload["nativeFeatures"], limits)
+            if not imported and ("nativeFeatures" in payload or "luaFeatures" in payload):
+                raise ValueError(t("Die Objektplatzierungen passen nicht zur importierten Karte."))
+            native_features = (parse_feature_edits(payload["nativeFeatures"], limits, "nativeSource")
+                               if "nativeFeatures" in payload else None)
+            lua_features = (parse_feature_edits(payload["luaFeatures"], limits, "luaSource")
+                            if "luaFeatures" in payload else None)
             map_text = parse_map_text(payload.get("mapText"))
             map_resources = parse_map_resources(payload.get("mapResources"))
             map_setup = parse_new_map_setup(payload.get("mapSetup")) if new_map else {}
@@ -902,6 +903,8 @@ class EditorHandler(BaseHTTPRequestHandler):
             layout.update(b"map features\0" + json.dumps(features).encode("ascii"))
         if native_features is not None:
             layout.update(b"native map features\0" + json.dumps(native_features).encode("ascii"))
+        if lua_features is not None:
+            layout.update(b"lua map features\0" + json.dumps(lua_features).encode("ascii"))
         if any(value is not None for value in strengths):
             layout.update(b"metal strengths\0" + json.dumps(list(zip(payload["metalSpots"], strengths))).encode("ascii"))
         if map_resources:
@@ -1012,7 +1015,7 @@ class EditorHandler(BaseHTTPRequestHandler):
                                        placement_ops=placement_ops,
                                        map_text=map_text,
                                        metal_strengths=strengths, map_resources=map_resources, features=features,
-                                       native_features=native_features,
+                                       native_features=native_features, lua_features=lua_features,
                                        resize=(width, depth, source, content_source) if resized else None,
                                        compiled_texture=compiled_texture, detail_mask=detail_mask,
                                        texture_library=texture_library) if imported else export_map(

@@ -8,7 +8,7 @@ import struct
 from editor_locale import translate as t
 
 FEATURE_LIMIT = 4000
-FEATURE_PLACEMENT_VERSION = 1
+FEATURE_PLACEMENT_VERSION = 2
 FEATURE_NAME = re.compile(r"[a-z0-9_]{1,120}")
 FEATURE_POINTER = 72
 FEATURE_HEADER = struct.Struct("<2i")
@@ -99,14 +99,14 @@ def parse_features(value, limits, extra_types=()):
     return result
 
 
-def parse_native_features(value, limits):
+def parse_feature_edits(value, limits, source_field):
     if not isinstance(value, list):
-        raise ValueError(t("Die SMF-Objekte passen nicht zur importierten Karte."))
+        raise ValueError(t("Eine Objektplatzierung ist ungültig."))
     result = []
     for point in value:
         if not isinstance(point, dict):
             raise ValueError(t("Eine Objektplatzierung ist ungültig."))
-        source, x, z, rotation = (point.get(field) for field in ("nativeSource", "x", "z", "rotation"))
+        source, x, z, rotation = (point.get(field) for field in (source_field, "x", "z", "rotation"))
         if (type(source) is not int or source < 0 or
                 type(x) not in (int, float) or not 0 <= x < limits[0] or
                 type(z) not in (int, float) or not 0 <= z < limits[1] or

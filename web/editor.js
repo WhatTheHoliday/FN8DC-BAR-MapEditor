@@ -426,7 +426,9 @@ async function init() {
   const featureCatalog = new Map(metadata.featureCatalog.flatMap(({ icon, items }) =>
     items.map(([id, label]) => [id, { label, icon }])));
   const nativeArchiveFeatures = (metadata.importedFeatures ?? []).filter(point => Number.isInteger(point.nativeSource));
-  const scriptedArchiveFeatures = (metadata.importedFeatures ?? []).filter(point => point.nativeSource === undefined);
+  const luaArchiveFeatures = (metadata.importedFeatures ?? []).filter(point => Number.isInteger(point.luaSource));
+  const scriptedArchiveFeatures = (metadata.importedFeatures ?? []).filter(point =>
+    point.nativeSource === undefined && point.luaSource === undefined);
   let archiveFeaturePreview;
   const featureCategory = $('feature-category');
   const featureType = $('feature-type');
@@ -505,8 +507,11 @@ async function init() {
   });
 
   const draftFeatures = saved?.features ?? [];
-  const initialFeatures = saved?.editableNativeFeatures || !nativeArchiveFeatures.length ? draftFeatures :
-    [...draftFeatures, ...projectArchiveFeatures(nativeArchiveFeatures)];
+  const initialFeatures = [
+    ...draftFeatures,
+    ...(!saved?.editableNativeFeatures && nativeArchiveFeatures.length ? projectArchiveFeatures(nativeArchiveFeatures) : []),
+    ...(!saved?.editableLuaFeatures && luaArchiveFeatures.length ? projectArchiveFeatures(luaArchiveFeatures) : []),
+  ];
   let features = initialFeatures.map((point, index) =>
     ({ ...point, id: nextId++, link: saved?.featureLinks?.[index] ?? undefined }));
   for (const [i, group] of metadata.featureCatalog.entries()) featureCategory.add(new Option(group.label, i));
@@ -891,6 +896,7 @@ async function init() {
         mapResources, metalStrengths: spots.map(spot => spot.strength ?? null),
         features: featurePlacements(),
         ...(nativeArchiveFeatures.length && { editableNativeFeatures: true }),
+        ...(luaArchiveFeatures.length && { editableLuaFeatures: true }),
         heightEncoding: 2, terrainShapes,
         heights, colors: painted, groundTiles: paintedGround, groundOwners, groundResolution, detailPaint, detailExport,
         hideDetailPreview: !detailPreview, mapImage, mapImageFullPreview, nativePreview, customTextures: textures,
@@ -1075,8 +1081,9 @@ async function init() {
   };
 
   function featurePlacements() {
-    return features.map(({ x, z, type, rotation, nativeSource }) => ({
+    return features.map(({ x, z, type, rotation, nativeSource, luaSource }) => ({
       x, z, type, rotation, ...(nativeSource !== undefined && { nativeSource }),
+      ...(luaSource !== undefined && { luaSource }),
     }));
   }
 
@@ -6314,7 +6321,7 @@ async function init() {
       const automaticExport = await encodeAutomaticPaint(automaticPaint);
       const binary = Boolean(mapImage || finePaint.length || automaticExport);
       const placements = featurePlacements();
-      const newFeatures = placements.filter(point => point.nativeSource === undefined);
+      const newFeatures = placements.filter(point => point.nativeSource === undefined && point.luaSource === undefined);
       const metadata = JSON.stringify({
           size: [map.width, map.depth], starts: map.starts, textureSource: map.textureSource,
           ...(Object.keys(recipes).length && { textureLibrary: recipes }),
@@ -6325,6 +6332,7 @@ async function init() {
           ...(spots.some(spot => spot.strength != null) && { metalStrengths: spots.map(spot => spot.strength ?? null) }),
           ...(newFeatures.length && { features: newFeatures }),
           ...(nativeArchiveFeatures.length && { nativeFeatures: placements.filter(point => point.nativeSource !== undefined) }),
+          ...(luaArchiveFeatures.length && { luaFeatures: placements.filter(point => point.luaSource !== undefined) }),
           texture: newMap || editedTexture || slopeRock.enabled || beach.enabled || (mexTexture.enabled && spots.length) || textureTiles || mapImage || placementResampled || detailExport && detailTiles.size || finePaint.length ? encodeTexture(surfaceColors) : null, waterLevel,
           ...(detailExport && exportDetails(weights)),
           ...(automaticExport && { automaticPaint: automaticExport.metadata, imageBytes: mapImage?.file.size ?? 0 }),

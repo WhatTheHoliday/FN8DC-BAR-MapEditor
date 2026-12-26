@@ -3,6 +3,7 @@
 from editor_locale import translate as t
 
 from collections import deque
+from dataclasses import dataclass
 from functools import lru_cache
 import hashlib
 import json
@@ -33,6 +34,12 @@ TILE_BYTES = 680
 MAX_TEXTURE_LIBRARY_BYTES = 1024 ** 2
 TEXTURE_ENTRY_ID = re.compile(r"custom-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
 MAX_DETAIL_MASK = 4 * (MAX_MAP_SIZE * SIZE_UNIT // HEIGHT_STEP) ** 2 + 1024 ** 2
+FEATURE_PLACER_PATH = "mapconfig/featureplacer/set.lua"
+LUA_LAYOUT_PREFIX = "local config, extra = (function(...)\n"
+LUA_LAYOUT_SEPARATOR = "\nend)(...)\nif type(config) ~= 'table' then return config, extra end\n"
+LUA_LAYOUT_RETURN = "\nreturn config, extra\n"
+LUA_OBJECT_GROUPS = 'for _, key in ipairs({"unitlist", "buildinglist", "objectlist"}) do\n'
+LUA_UNIT_GROUPS = 'for _, key in ipairs({"unitlist", "buildinglist"}) do\n'
 # Edited imports can retain the original tiles alongside the painted versions.
 MAX_TILE_COUNT = 2 * (MAX_MAP_SIZE * SIZE_UNIT // 32) ** 2
 MAX_TILE_FILE = SMT.size + TILE_BYTES * MAX_TILE_COUNT
@@ -325,7 +332,7 @@ def archived_unit_speed(seven_zip, archive, member):
 def imported_feature_types(seven_zip, archive, data, entries):
     names = {name.decode("ascii", errors="replace").lower() for name in read_features(data)[0]}
     files = [member for key, member in entries.items() if key.startswith("features/") and key.endswith(".lua")]
-    placement = entries.get("mapconfig/featureplacer/set.lua")
+    placement = entries.get(FEATURE_PLACER_PATH)
     for member in [*([placement] if placement else []), *files[:64]]:
         name, size = member
         if not 0 < size <= 1024 * 1024:
@@ -361,63 +368,180 @@ def cached_feature_types(seven_zip, cache):
     return imported_feature_types(seven_zip, archive, (cache / "map.smf").read_bytes(), zip_entries(seven_zip, archive))
 
 
-def featureplacer_records(source):
-    wrapper = "local config, extra = (function(...)\n"
-    separator = "\nend)(...)\nif type(config) ~= 'table' then return config, extra end\nlocal operations = "
+def featureplacer_operations(line):
+    prefix = "local operations = "
+    if not line.startswith(prefix):
+        prefix = "local dx, dz, left, top, right, bottom = "
+        if not line.startswith(prefix):
+            return None
+        dx, dz, *bounds = (int(value) for value in line[len(prefix):].split(","))
+        if len(bounds) != 4:
+            return None
+        return [{"kind": "resize", "shift": (dx, dz), "bounds": bounds}]
+    layout = json.loads(line[len(prefix):].replace("{", "[").replace("}", "]"))
     operations = []
-    while source.startswith(wrapper):
-        body, found, suffix = source.rpartition(separator)
-        if not found or not suffix.endswith("\nreturn config, extra\n"):
+    for mode, width, depth, *args in layout:
+        limit = SIZE_UNIT * MAX_MAP_SIZE
+        if not (0 < width <= limit and 0 < depth <= limit):
+            raise ValueError("Invalid feature placement layout")
+        op = {"size": (width, depth), "features": True}
+        if mode == 0 and len(args) == 6:
+            op.update(kind="resize", shift=args[:2], bounds=args[2:])
+        elif mode == 1 and len(args) == 2 and all(axis in (-1, 0, 1) for axis in args):
+            op.update(kind="mirror", axes=args)
+        elif mode == 2 and len(args) == 2 and type(args[0]) is int and 5 <= args[0] <= 32 and 0 <= args[1] < args[0]:
+            op.update(kind="ring", count=args[0], source=args[1])
+        elif mode in (3, 4) and len(args) == 2 and math.isfinite(args[0]) and args[1] in (-1, 1):
+            op.update(kind="axis" if mode == 3 else "point", angle=args[0], side=args[1])
+        else:
+            raise ValueError("Invalid feature placement operation")
+        operations.append(op)
+    return operations
+
+
+@dataclass
+class FeaturePlacerRow:
+    name: str
+    text: str
+    spans: dict
+    values: dict
+
+    def at(self, x, z, heading):
+        changes = []
+        for field, value in (("x", x), ("z", z), ("rot", heading)):
+            if self.values.get(field, 0) != value:
+                start, end = self.spans.get(field, (1, 1))
+                changes.append((start, end, str(value) if field in self.spans else f"rot = {value}, "))
+        row = self.text
+        for start, end, value in sorted(changes, reverse=True):
+            row = row[:start] + value + row[end:]
+        return row
+
+
+@dataclass
+class FeaturePlacerList:
+    source: str
+    bounds: tuple
+    rows: list
+    records: list
+    wrappers: list
+    editable: bool
+
+
+def featureplacer_list(source):
+    wrappers, operations = [], []
+    editable = True
+    while source.startswith(LUA_LAYOUT_PREFIX):
+        body, found, suffix = source.rpartition(LUA_LAYOUT_SEPARATOR)
+        if not found or not suffix.endswith(LUA_LAYOUT_RETURN):
             break
-        layout = json.loads(suffix.split("\n", 1)[0].replace("{", "[").replace("}", "]"))
-        for row in reversed(layout):
-            mode, width, depth, *args = row
-            limit = SIZE_UNIT * MAX_MAP_SIZE
-            if not (0 < width <= limit and 0 < depth <= limit):
-                raise ValueError("Invalid feature placement layout")
-            op = {"size": (width, depth), "features": True}
-            if mode == 0 and len(args) == 6:
-                op.update(kind="resize", shift=args[:2], bounds=args[2:])
-            elif mode == 1 and len(args) == 2 and all(axis in (-1, 0, 1) for axis in args):
-                op.update(kind="mirror", axes=args)
-            elif mode == 2 and len(args) == 2 and type(args[0]) is int and 5 <= args[0] <= 32 and 0 <= args[1] < args[0]:
-                op.update(kind="ring", count=args[0], source=args[1])
-            elif mode in (3, 4) and len(args) == 2 and math.isfinite(args[0]) and args[1] in (-1, 1):
-                op.update(kind="axis" if mode == 3 else "point", angle=args[0], side=args[1])
+        if LUA_UNIT_GROUPS not in suffix:
+            layout = featureplacer_operations(suffix.split("\n", 1)[0])
+            if layout is None or suffix.count(LUA_OBJECT_GROUPS) != 1:
+                editable = False
             else:
-                raise ValueError("Invalid feature placement operation")
-            operations.append(op)
-        source = body[len(wrapper):]
+                operations.extend(reversed(layout))
+        wrappers.append(suffix)
+        source = body[len(LUA_LAYOUT_PREFIX):]
 
     parts = tokens(source)
-    records = []
+    if not parts:
+        return None
+    head = [part[0] for part in parts[:4]]
+    root = 1 if head[:2] == ["return", "{"] else 3 if len(head) == 4 and head[0] == "local" and head[2:] == ["=", "{"] else None
+    if root is not None:
+        tail = [part[0] for part in parts[closing(parts, root) + 1:] if part[0] != ";"]
+        editable &= tail == ([] if root == 1 else ["return", head[1]])
+    else:
+        editable = False
     for i, part in enumerate(parts):
         if part[0] != "{" or i < 2 or parts[i - 1][0] != "=":
             continue
         key = parts[i - 2][0]
         if key == "]" and i >= 5 and parts[i - 4][0] == "[":
             key = read_lua_string(parts[i - 3][0]) or ""
-        if key.lower() != "objectlist":
-            continue
-        end = closing(parts, i)
-        index = i + 1
-        while index < end:
-            if parts[index][0] == "{":
-                last = closing(parts, index)
-                try:
-                    placement = dict(fields(parts, index, last))
-                    value = placement["name"]
-                    name = (read_lua_string(parts[value][0]) or "").lower()
-                    if FEATURE_NAME.fullmatch(name) and parts[value + 1][0] in (",", ";", "}"):
-                        x, z = (static_number(parts, placement[axis]) for axis in ("x", "z"))
-                        heading = static_number(parts, placement["rot"]) if "rot" in placement else 0
-                        records.append((name, x, 0, z, heading, 1))
-                except (KeyError, ValueError):
-                    pass
-                index = last
-            index += 1
-        break
-    return apply_feature_operations(records, reversed(operations))
+        if key.lower() == "objectlist":
+            break
+    else:
+        return None
+    editable &= root is not None and dict(fields(parts, root, closing(parts, root))).get("objectlist") == i
+    end = closing(parts, i)
+    rows, records = [], []
+    index = i + 1
+    while index < end:
+        if parts[index][0] == "{":
+            last = closing(parts, index)
+            try:
+                placement = dict(fields(parts, index, last))
+                value = placement["name"]
+                name = (read_lua_string(parts[value][0]) or "").lower()
+                if not FEATURE_NAME.fullmatch(name) or parts[value + 1][0] not in (",", ";", "}"):
+                    raise ValueError("Computed feature name")
+                x, z = (static_number(parts, placement[axis]) for axis in ("x", "z"))
+                heading = 0
+                if "rot" in placement:
+                    rot = placement["rot"]
+                    text = read_lua_string(parts[rot][0])
+                    heading = number(text) if text is not None and parts[rot + 1][0] in (",", ";", "}") else static_number(parts, rot)
+                start, finish = parts[index].start(), parts[last].end()
+                spans = {key: (parts[placement[key]].start() - start, parts[placement[key]].end() - start)
+                         for key in ("x", "z", "rot") if key in placement}
+                records.append((len(rows), x, 0, z, heading, 1))
+                rows.append(FeaturePlacerRow(name, source[start:finish], spans, {"x": x, "z": z, "rot": heading}))
+            except (KeyError, ValueError):
+                editable = False
+            index = last
+        elif parts[index][0] not in (",", ";"):
+            editable = False
+        index += 1
+    records = transform_featureplacer_records(rows, records, reversed(operations))
+    return FeaturePlacerList(source, (parts[i].end(), parts[end].start()), rows, records, wrappers, editable)
+
+
+def transform_featureplacer_records(rows, records, operations):
+    records = apply_feature_operations(records, operations)
+    return [(kind, x, y, z, -1 if rows[kind].values["rot"] == -1 else heading, scale)
+            for kind, x, y, z, heading, scale in records]
+
+
+def visible_featureplacer_sources(layout, limits):
+    width, depth = limits
+    return {index for index, (_, x, _, z, heading, _) in enumerate(layout.records)
+            if 0 <= x < width and 0 <= z < depth and math.isfinite(heading)}
+
+
+def edited_featureplacer(source, placements, limits, operations):
+    layout = featureplacer_list(source.decode("utf-8-sig", errors="surrogateescape"))
+    if layout is None or not layout.editable:
+        raise ValueError(t("Die FeaturePlacer-Objekte passen nicht zur importierten Karte."))
+    editable = visible_featureplacer_sources(layout, limits)
+    replacements = {}
+    for source_index, x, z, rotation in placements:
+        if source_index not in editable:
+            raise ValueError(t("Die FeaturePlacer-Objekte passen nicht zur importierten Karte."))
+        row, _, y, _, heading, scale = layout.records[source_index]
+        if rotation != heading_degrees(heading):
+            heading = (round(rotation * 65536 / 360) + 32768) % 65536 - 32768
+        replacements.setdefault(source_index, []).append((row, x, y, z, heading, scale))
+
+    if any(op["kind"] == "resize" or op["features"] for op in operations):
+        remaining = [record for index, record in enumerate(layout.records) if index not in editable]
+        records = [*transform_featureplacer_records(layout.rows, remaining, operations),
+                   *(record for group in replacements.values() for record in group)]
+    else:
+        records = []
+        for index, record in enumerate(layout.records):
+            records.extend(replacements.get(index, ()) if index in editable else (record,))
+        if records == layout.records:
+            return source
+
+    start, end = layout.bounds
+    rows = (layout.rows[kind].at(x, z, heading) for kind, x, _, z, heading, _ in records)
+    edited = layout.source[:start] + "\n" + ",\n".join(rows) + "\n" + layout.source[end:]
+    # Existing wrappers still transform units and buildings. The object list is already in final map coordinates.
+    for wrapper in reversed(layout.wrappers):
+        edited = LUA_LAYOUT_PREFIX + edited + LUA_LAYOUT_SEPARATOR + wrapper.replace(LUA_OBJECT_GROUPS, LUA_UNIT_GROUPS)
+    return edited.encode("utf-8", errors="surrogateescape")
 
 
 def editable_feature_sources(names, records, limits):
@@ -438,15 +562,20 @@ def imported_feature_placements(seven_zip, archive, data, entries, limits):
     for index, name in editable_feature_sources(names, records, limits).items():
         _, x, _, z, heading, _ = records[index]
         placements.append({"type": name, "x": x, "z": z, "rotation": heading_degrees(heading), "nativeSource": index})
-    member = entries.get("mapconfig/featureplacer/set.lua")
+    member = entries.get(FEATURE_PLACER_PATH)
     if member and 0 < member[1] <= 4 * 1024 * 1024:
         source = subprocess.run([seven_zip, "e", "-so", "-spd", "--", archive, member[0]],
                                 capture_output=True, check=True, timeout=30).stdout
         try:
-            width, depth = limits
-            placements.extend({"type": name, "x": x, "z": z, "rotation": heading_degrees(heading)}
-                              for name, x, _, z, heading, _ in featureplacer_records(source.decode("utf-8-sig", errors="replace"))
-                              if 0 <= x < width and 0 <= z < depth and math.isfinite(heading))
+            layout = featureplacer_list(source.decode("utf-8-sig", errors="surrogateescape"))
+            if layout:
+                visible = visible_featureplacer_sources(layout, limits)
+                for index, (kind, x, _, z, heading, _) in enumerate(layout.records):
+                    if index in visible:
+                        point = {"type": layout.rows[kind].name, "x": x, "z": z, "rotation": heading_degrees(heading)}
+                        if layout.editable:
+                            point["luaSource"] = index
+                        placements.append(point)
         except (ValueError, TypeError, IndexError, OverflowError, RecursionError):
             # The editor previews literal placements and preserves scripts that compute them at runtime.
             pass
@@ -1377,10 +1506,10 @@ end
 """
 
 
-def transform_lua_assets(seven_zip, archive, output, operations):
+def transform_lua_assets(seven_zip, archive, output, operations, *, lua_features=None, original_limits=None):
     entries = zip_entries(seven_zip, archive)
     rules = {
-        "mapconfig/featureplacer/set.lua": ("features", FEATURE_PLACEMENT),
+        FEATURE_PLACER_PATH: ("features", FEATURE_PLACEMENT),
         "mapconfig/map_startboxes.lua": ("startBoxes", START_BOXES),
     }
     scripts = {}
@@ -1397,29 +1526,36 @@ def transform_lua_assets(seven_zip, archive, output, operations):
                     rows.append([2, *op["size"], op["count"], op["source"]])
                 else:
                     rows.append([1, *op["size"], *op["axes"]])
-        if key in entries and rows:
-            steps = ", ".join("{" + ", ".join(map(str, row)) + "}" for row in rows)
-            layout = ("local operations = {" + steps + "}\n").encode("ascii")
+        editing_objects = key == FEATURE_PLACER_PATH and lua_features is not None
+        if key in entries and (rows or editing_objects):
             target = output / "original-config.lua"
             extract_member(seven_zip, archive, entries[key], target, 4 * 1024 * 1024)
             original = target.read_bytes()
-            if original.startswith(b"\xef\xbb\xbf"):
-                original = original[3:]
-            scripts[entries[key][0]] = (
-                b"local config, extra = (function(...)\n" + original +
-                b"\nend)(...)\nif type(config) ~= 'table' then return config, extra end\n" +
-                layout + transform + b"\nreturn config, extra\n"
-            )
+            if editing_objects:
+                edited = edited_featureplacer(original, lua_features, original_limits, operations)
+                transform = transform.replace(LUA_OBJECT_GROUPS.encode("ascii"), LUA_UNIT_GROUPS.encode("ascii"))
+            else:
+                edited = original
+            if rows:
+                steps = ", ".join("{" + ", ".join(map(str, row)) + "}" for row in rows)
+                layout = ("local operations = {" + steps + "}\n").encode("ascii")
+                edited = (LUA_LAYOUT_PREFIX.encode("ascii") + edited.removeprefix(b"\xef\xbb\xbf") +
+                          LUA_LAYOUT_SEPARATOR.encode("ascii") + layout + transform + LUA_LAYOUT_RETURN.encode("ascii"))
+            if edited != original:
+                scripts[entries[key][0]] = edited
+        elif editing_objects:
+            raise ValueError(t("Die FeaturePlacer-Objekte passen nicht zur importierten Karte."))
     return scripts
 
 
 def write_import(seven_zip, cache, output, revision, starts, spots, sources, heights, texture, water, *,
                  height_range=None, resize=None, metal_flips=None, texture_tiles=None, placement_ops=None, map_text=None,
                  metal_strengths=None, map_resources=None, features=(), compiled_texture=None, detail_mask=None,
-                 texture_library=None, native_features=None):
+                 texture_library=None, native_features=None, lua_features=None):
     assets = json.loads((cache / "assets.json").read_text(encoding="utf-8"))
     data = bytearray((cache / "map.smf").read_bytes())
     w, h, low, high, height, tiles, minimap, metal = read_smf(data)
+    original_limits = (w * HEIGHT_STEP, h * HEIGHT_STEP)
     operations = placement_ops or []
     if resize and not placement_ops:
         new_w, new_h, _, source = resize
@@ -1427,7 +1563,7 @@ def write_import(seven_zip, cache, output, revision, starts, spots, sources, hei
         operations = [{"kind": "resize", "size": [new_w * HEIGHT_STEP, new_h * HEIGHT_STEP],
                        "shift": [dx, dz], "bounds": bounds}]
     if native_features is not None:
-        native_features = edited_feature_records(data, native_features, (w * HEIGHT_STEP, h * HEIGHT_STEP), operations)
+        native_features = edited_feature_records(data, native_features, original_limits, operations)
     info = MapInfo(cache / "mapinfo.lua", w * HEIGHT_STEP, h * HEIGHT_STEP)
     legacy_mex_layout = info.has_legacy_editor_mex_layout(assets["smf"])
     if legacy_mex_layout:
@@ -1495,8 +1631,9 @@ def write_import(seven_zip, cache, output, revision, starts, spots, sources, hei
         change = edit_texture(data, cache, assets["tileFiles"], w, h, tiles, minimap, texture, original, buffers)
         if change:
             updated[change[0]] = change[1]
-    if operations:
-        updated.update(transform_lua_assets(seven_zip, cache / "source.sd7", output, operations))
+    if operations or lua_features is not None:
+        updated.update(transform_lua_assets(seven_zip, cache / "source.sd7", output, operations,
+                                            lua_features=lua_features, original_limits=original_limits))
     source_archive = cache / "source.sd7"
     speed = (map_resources or {}).get(UNIT_SPEED_FIELD)
     remove_speed = None
