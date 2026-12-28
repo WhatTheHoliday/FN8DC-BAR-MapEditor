@@ -115,15 +115,13 @@ The editor is provided **as is**, without warranty of any kind, express or impli
 
 ## License
 
-The [FN8DC BAR Map Editor License 1.0](LICENSE) permits noncommercial use and development of the editor.
+The editor is licensed under the [Sustainable Use License 1.0](LICENSE). You may use or modify it for personal, non-commercial, or internal business purposes.
 
-- **GitHub forks** created using the **Fork** button are allowed, including public, initially unchanged forks and GitHub's automatic source downloads. You may develop and share changes in the fork. Patches and pull requests can also contain bug fixes.
-- **Every separate editor release** needs prior permission from the copyright holders. This applies to free releases, releases with new features and separately packaged releases offered from a GitHub fork. Examples include a package you create for download or an independently distributed editor project.
+- **Forks and separate releases** may be shared free of charge for non-commercial purposes. Include the license terms, retain existing notices, and clearly mark any modifications.
+- **Selling the editor**, including modified versions, requires separate permission from the copyright holders.
 - The [Lua unit speed gadget](map_unit_speed.lua) is licensed under the [GNU General Public License, version 2 or later](LICENSES/GPL-2.0-or-later.txt). When the editor adds the gadget to a map, the exported Lua file includes the license notice and the full GPL v2 text.
-- Third-party content carried over from an imported map is subject to its own licensing terms.
+- Exporting a map does not automatically put it under the editor license. Third-party content included in the export remains subject to its own licensing terms.
 
 ### Example of sharing a new feature from a fork
 
-You add a new terrain brush in your public GitHub fork. You can share the fork directly with the community. Others can clone it or use GitHub's automatic source ZIP to try the brush for noncommercial purposes. The change can be shared without a merge into the main project.
-
-If you want to offer the editor with the new brush as a separate release, such as a ZIP you package and upload under **GitHub Releases**, ask us for permission first. We can grant permission without merging the change.
+If you add a terrain brush in your fork, you can share the fork or upload a ZIP under GitHub Releases for free, non-commercial distribution. Include the license and existing notices, and clearly mark that you've modified the editor. You can do this without merging the change into the main project. A paid release of that fork requires separate permission.
